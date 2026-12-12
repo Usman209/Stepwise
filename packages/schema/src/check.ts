@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import { Key, LocalizedMedium } from './common';
+import { FILE_KINDS } from './hand-in';
+
+/*
+ * Automatic checks. Each one targets a hand-in of the same type (`handInId`) and holds the rule
+ * parameters. Teacher-only: answer keys and expected output live here, never in the hand-in.
+ */
+
+const base = { handInId: Key };
+
+export const McAnswer = z.strictObject({
+  questionId: Key,
+  correct: z.array(Key).min(1).max(6),
+  /** Shown after the learner answers. */
+  explanation: LocalizedMedium.optional(),
+});
+
+export const MultipleChoiceCheck = z.strictObject({
+  ...base,
+  type: z.literal('multiple_choice'),
+  answers: z.array(McAnswer).min(1).max(20),
+  /** Fraction of questions that must be right (0-1). */
+  passMark: z.number().min(0).max(1),
+});
+
+const Term = z.string().trim().min(1).max(200);
+
+export const ShortWrittenCheck = z
+  .strictObject({
+    ...base,
+    type: z.literal('short_written'),
+    minWords: z.int().min(1).max(2_000).optional(),
+    /** Each term must appear (case-insensitive). A light completeness check, not grading. */
+    mustMention: z.array(Term).max(20).optional(),
+  })
+  .refine((c) => c.minWords !== undefined || (c.mustMention?.length ?? 0) > 0, {
+    message: 'Set minWords or mustMention',
+  });
+
+export const LinkCheck = z.strictObject({
+  ...base,
+  type: z.literal('link'),
+  expectStatus: z.int().min(100).max(599).default(200),
+  /** Text the response body must contain (first 64 KB checked). */
+  bodyContains: z.string().min(1).max(200).optional(),
+  path: z
+    .string()
+    .regex(/^\/[\w\-./]{0,199}$/, 'Must start with "/"')
+    .optional(),
+});
+
+const RepoPath = z
+  .string()
+  .regex(/^[\w\-.][\w\-./]{0,199}$/, 'Must be a relative path inside the repo');
+
+export const GithubRule = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('repo_exists') }),
+  z.strictObject({ kind: z.literal('file_exists'), path: RepoPath }),
+  z.strictObject({ kind: z.literal('file_absent'), path: RepoPath }),
+  z.strictObject({
+    kind: z.literal('workflow_passed'),
+    workflowFile: z
+      .string()
+      .regex(/^\.github\/workflows\/[\w\-.]+\.ya?ml$/, 'Expected .github/workflows/<name>.yml'),
+  }),
+]);
+export type GithubRule = z.infer<typeof GithubRule>;
+
+export const GithubRepoCheck = z.strictObject({
+  ...base,
+  type: z.literal('github_repo'),
+  rules: z.array(GithubRule).min(1).max(10),
+  /** The pinned commit must have been pushed after the learner started the step (push time, not author date). */
+  requirePushAfterStepStart: z.boolean().default(true),
+});
+
+export const FileUploadCheck = z.strictObject({
+  ...base,
+  type: z.literal('file_upload'),
+  minFiles: z.int().min(1).max(10).default(1),
+  /** Every one of these kinds must be present among the uploaded files. */
+  requireKinds: z.array(z.enum(FILE_KINDS)).max(FILE_KINDS.length).optional(),
+});
+
+export const PastedOutputCheck = z
+  .strictObject({
+    ...base,
+    type: z.literal('pasted_output'),
+    /** Plain substrings, not regular expressions (no ReDoS on learner input). */
+    mustContain: z.array(Term).max(20).optional(),
+    mustNotContain: z.array(Term).max(20).optional(),
+    caseSensitive: z.boolean().default(false),
+  })
+  .refine((c) => (c.mustContain?.length ?? 0) + (c.mustNotContain?.length ?? 0) > 0, {
+    message: 'Set mustContain or mustNotContain',
+  });
+
+export const CheckConfig = z.discriminatedUnion('type', [
+  MultipleChoiceCheck,
+  ShortWrittenCheck,
+  LinkCheck,
+  GithubRepoCheck,
+  FileUploadCheck,
+  PastedOutputCheck,
+]);
+export type CheckConfig = z.infer<typeof CheckConfig>;
