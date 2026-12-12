@@ -102,3 +102,14 @@ export function stateAfterCheck(outcome: CheckOutcome): {
 
 /** "Why" and quiz explanations are revealed only after the step is passed. */
 export const revealsWhy = (state: StepState) => state === 'passed';
+
+/** Minimum effort for an attempt to count (and unlock hints): a real sentence, or pasted output. */
+export const ATTEMPT_MIN_CHARS = 30;
+export const ATTEMPT_MIN_OUTPUT_CHARS = 10;
+
+export function isSubstantialAttempt(description: string, output?: string | null): boolean {
+  return (
+    description.trim().length >= ATTEMPT_MIN_CHARS ||
+    (output?.trim().length ?? 0) >= ATTEMPT_MIN_OUTPUT_CHARS
+  );
+}

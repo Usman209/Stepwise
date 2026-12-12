@@ -10,6 +10,7 @@ import {
   CheckResult,
   gradeQuiz,
   parseGithubRepo,
+  GithubCache,
   runGithubCheck,
   runUrlCheck,
 } from '../checks/validators';
@@ -33,6 +34,7 @@ const runSelect = {
 @Injectable()
 export class CheckRunsService implements OnModuleInit {
   private readonly logger = new Logger(CheckRunsService.name);
+  private readonly githubCache = new GithubCache();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -179,6 +181,7 @@ export class CheckRunsService implements OnModuleInit {
           : await runGithubCheck(cfg as unknown as GithubConfigDto, input.repoUrl ?? '', {
               apiUrl: c.githubApiUrl,
               token: c.githubToken,
+              cache: this.githubCache,
             });
     } catch (e) {
       this.logger.warn({ runId, err: (e as Error).message }, 'Check crashed');

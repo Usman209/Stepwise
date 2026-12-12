@@ -7,7 +7,13 @@ import { ContentAccessService } from '../content/content-access.service';
 import { treeInclude } from '../content/content-views';
 import { sanitizeLearnerText } from '../ai-mentor/guardrails';
 import { AttemptDto, SubmissionDto } from './dto/learning.dto';
-import { canAttempt, canStartCheck, stateAfterAttempt } from './learning-policy';
+import {
+  canAttempt,
+  canStartCheck,
+  stateAfterAttempt,
+  ATTEMPT_MIN_CHARS,
+  isSubstantialAttempt,
+} from './learning-policy';
 import { learnerStep } from './learner-views';
 import { ProgressService } from './progress.service';
 
@@ -265,6 +271,11 @@ export class LearningService {
 
   /** Try-first evidence. Secrets and personal data are scrubbed before storing. */
   async logAttempt(enrollmentId: string, stepId: string, dto: AttemptDto, user: AuthUser) {
+    if (!isSubstantialAttempt(dto.description, dto.output)) {
+      throw new AppException('ATTEMPT_TOO_SHORT', HttpStatus.UNPROCESSABLE_ENTITY, {
+        minChars: ATTEMPT_MIN_CHARS,
+      });
+    }
     return this.prisma.$transaction(async (tx) => {
       const ctx = await this.progress.lockContext(tx, enrollmentId, stepId, user);
       const ok = canAttempt(ctx.progress.state);

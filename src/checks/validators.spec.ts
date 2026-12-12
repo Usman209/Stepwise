@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isBlockedAddress, safeFetch } from './safe-fetch';
-import { gradeQuiz, parseGithubRepo, runGithubCheck, runUrlCheck } from './validators';
+import { GithubCache, gradeQuiz, parseGithubRepo, runGithubCheck, runUrlCheck } from './validators';
 
 describe('isBlockedAddress', () => {
   it.each([
@@ -205,5 +205,53 @@ describe('GitHub checks', () => {
       fetchImpl: fakeGithub({ [base]: 403 }),
     });
     expect(r.outcome).toBe('error');
+  });
+
+  it('retries a 503 with backoff, then succeeds', async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const r = await runGithubCheck({ rules: [{ kind: 'repo_exists' as const }] }, repo, {
+      apiUrl: 'https://api.test',
+      sleep: (ms) => (waits.push(ms), Promise.resolve()),
+      fetchImpl: () => {
+        calls++;
+        return Promise.resolve(calls < 3 ? new Response('{}', { status: 503 }) : Response.json({}));
+      },
+    });
+    expect(r.outcome).toBe('passed');
+    expect(calls).toBe(3);
+    expect(waits).toEqual([500, 1000]);
+  });
+
+  it('does not retry a 403 (rate limit exhausted) and never caches errors', async () => {
+    let calls = 0;
+    const cache = new GithubCache();
+    const o = {
+      apiUrl: 'https://api.test',
+      cache,
+      sleep: () => Promise.resolve(),
+      fetchImpl: () => (calls++, Promise.resolve(new Response('{}', { status: 403 }))),
+    };
+    await runGithubCheck(config, repo, o);
+    await runGithubCheck(config, repo, o);
+    expect(calls).toBe(2);
+  });
+
+  it('caches definitive answers briefly so a class at a deadline makes fewer API calls', async () => {
+    let calls = 0;
+    let now = 0;
+    const cache = new GithubCache(20_000, 100, () => now);
+    const o = {
+      apiUrl: 'https://api.test',
+      cache,
+      fetchImpl: () => (calls++, Promise.resolve(Response.json({}))),
+    };
+    const rules = { rules: [{ kind: 'repo_exists' as const }] };
+    await runGithubCheck(rules, repo, o);
+    await runGithubCheck(rules, repo, o);
+    expect(calls).toBe(1);
+    now = 25_000;
+    await runGithubCheck(rules, repo, o);
+    expect(calls).toBe(2);
   });
 });

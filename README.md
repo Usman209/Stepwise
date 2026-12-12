@@ -94,6 +94,23 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
 - **Certificates:** claimed after completion. They show first name plus last initial unless the learner consented to their full name. The public page `/certificates/:publicId` has an unguessable 12-character id; it shows the evidence summary and the learning gain (shown as "pending" until the delayed test). Institution staff can revoke one.
 - Web: `/teach` (classes, tabs per class), `/teach/reviews`, `/join`, `/reviews`, tests at `/learn/:id/test/pre|post`, public `/certificates/:publicId`.
 
+## Hardening and privacy
+
+- **Rate limits for shared networks:**
+  - Signed-in requests are limited per user. The token is verified first, so a forged one gets no bucket of its own.
+  - Sign-in and sign-up are limited per IP plus email, so a lab behind one NAT address can log in together while guessing one account's password stays limited.
+  - A generous per-IP backstop (`IP_RATE_LIMIT_PER_MIN`) still caps any single address.
+  - Web traffic reaches the API through the Next.js BFF. Set the same `BFF_SECRET` in both, and the BFF passes each browser's IP (`x-client-ip`). The API trusts that header only with the secret.
+- **Attempts:** an attempt must be at least 30 characters or include pasted output (`ATTEMPT_TOO_SHORT`), so hints can't be unlocked with throwaway text.
+- **Mentor output guard:** solution markers are matched on letters and digits only, after Unicode normalization. That catches spacing, hyphens, zero-width characters, full-width letters, reversed text and base64. Shell transcripts, indented code and bulleted or Urdu-numbered walkthroughs count too. There is an adversarial suite with 20 leaks in `guardrails.spec.ts`.
+- **Content:** a track can't go to review while a hint, task or planted problem contains one of its own solution markers (`SOLUTION_VISIBLE`).
+- **GitHub checks:** retried with backoff on 429, 5xx and network errors; a 403 means the rate limit is exhausted and is not retried. Definitive answers are cached for 20 s, so a class checking at a deadline makes fewer calls.
+- **Privacy (`/me`):**
+  - `GET /me/export` downloads all your data as JSON (no secrets).
+  - `GET /me/access-log` shows which staff opened your process evidence.
+  - `DELETE /me` needs your password, or the phrase `DELETE MY ACCOUNT` for Google-only accounts. It deletes enrollments and everything under them (progress, attempts, AI messages, submissions, tests, certificates), memberships and tokens, then anonymises the user row. Platform admins must hand over first.
+- **Retention:** runs daily in the worker, or in the single process when there's no Redis. It deletes AI messages older than `AI_MESSAGE_RETENTION_DAYS`, refresh tokens expired over 30 days ago, and expired join-code hashes.
+
 ## Web app (frontend/)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).

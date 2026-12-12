@@ -84,6 +84,15 @@ export class AppConfig {
       urlAllowPrivate: this.get('URL_CHECK_ALLOW_PRIVATE') === 'true' && !this.isProd,
     };
   }
+  get bffSecret() {
+    return this.get('BFF_SECRET');
+  }
+  get ipRateLimitPerMin() {
+    return this.get('IP_RATE_LIMIT_PER_MIN');
+  }
+  get aiMessageRetentionDays() {
+    return this.get('AI_MESSAGE_RETENTION_DAYS');
+  }
   get runWorkers() {
     return this.get('RUN_WORKERS') === 'true';
   }

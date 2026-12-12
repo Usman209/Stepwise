@@ -10,7 +10,7 @@ import { MetricsService } from './metrics.service';
 /** Prometheus scrape endpoint, protected by a static bearer token (METRICS_TOKEN). */
 @ApiExcludeController()
 @Controller('metrics')
-@SkipThrottle()
+@SkipThrottle({ default: true, ip: true })
 export class MetricsController {
   constructor(
     private readonly metrics: MetricsService,

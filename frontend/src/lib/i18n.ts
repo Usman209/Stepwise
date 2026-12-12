@@ -353,6 +353,18 @@ const en = {
   cert_scores: "Pre-test {pre}% → post-test {post}%",
   timer_start: "Start the timed test",
   timer_intro: "When you start, the clock runs for {n} minutes. No AI help.",
+  // privacy (Phase 6)
+  your_data: "Your data",
+  your_data_intro: "Download everything Stepwise holds about you, see which teachers looked at your work, or delete your account.",
+  download_data: "Download my data (JSON)",
+  access_log: "Who viewed your work",
+  access_log_none: "No teacher has opened your process evidence yet.",
+  access_log_row: "{who} viewed your work on {when}",
+  delete_account: "Delete my account",
+  delete_account_intro: "This deletes your progress, attempts, submissions, test results and certificates. It cannot be undone.",
+  delete_account_confirm: "Delete your account and all your learning data? This cannot be undone.",
+  delete_google_confirm: "No password (Google sign-in)? Type DELETE MY ACCOUNT",
+  attempt_min_hint: "At least a sentence or two (30+ characters), or paste the output you got.",
 };
 
 export type MessageKey = keyof typeof en;
@@ -609,6 +621,16 @@ const ur: Partial<Record<MessageKey, string>> = {
   cert_gain_pending: "بعد کا بغیر AI ٹیسٹ ابھی نہیں دیا گیا۔",
   timer_start: "وقت والا ٹیسٹ شروع کریں",
   timer_intro: "شروع کرتے ہی {n} منٹ کی گھڑی چلے گی۔ AI مدد نہیں۔",
+  your_data: "آپ کا ڈیٹا",
+  your_data_intro: "Stepwise کے پاس آپ کا سارا ڈیٹا ڈاؤن لوڈ کریں، دیکھیں کن اساتذہ نے آپ کا کام دیکھا، یا اپنا اکاؤنٹ حذف کریں۔",
+  download_data: "میرا ڈیٹا ڈاؤن لوڈ کریں (JSON)",
+  access_log: "آپ کا کام کس نے دیکھا",
+  access_log_none: "ابھی کسی استاد نے آپ کا کام نہیں دیکھا۔",
+  access_log_row: "{who} نے {when} کو آپ کا کام دیکھا",
+  delete_account: "میرا اکاؤنٹ حذف کریں",
+  delete_account_intro: "اس سے آپ کی پیش رفت، کوششیں، جمع کرائے گئے کام، ٹیسٹ کے نتائج اور سرٹیفکیٹ حذف ہو جائیں گے۔ یہ واپس نہیں ہو سکتا۔",
+  delete_account_confirm: "کیا اپنا اکاؤنٹ اور سیکھنے کا سارا ڈیٹا حذف کریں؟ یہ واپس نہیں ہو سکتا۔",
+  attempt_min_hint: "کم از کم ایک دو جملے (30+ حروف)، یا جو آؤٹ پٹ ملا وہ پیسٹ کریں۔",
 };
 
 export type Translator = (key: MessageKey, vars?: Record<string, string | number>) => string;

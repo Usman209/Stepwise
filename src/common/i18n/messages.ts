@@ -143,6 +143,18 @@ export const MESSAGES = {
     en: 'You cannot review your own work.',
     ur: 'آپ اپنے کام کا جائزہ خود نہیں لے سکتے۔',
   },
+  ATTEMPT_TOO_SHORT: {
+    en: 'Describe what you tried and what happened in a sentence or two (at least 30 characters), or paste the output you got.',
+    ur: 'آپ نے کیا کوشش کی اور کیا ہوا، ایک دو جملوں میں لکھیں (کم از کم 30 حروف)، یا جو آؤٹ پٹ ملا وہ پیسٹ کریں۔',
+  },
+  DELETE_NOT_CONFIRMED: {
+    en: 'Confirm with your password to delete your account.',
+    ur: 'اکاؤنٹ حذف کرنے کے لیے اپنے پاس ورڈ سے تصدیق کریں۔',
+  },
+  ADMIN_CANNOT_SELF_DELETE: {
+    en: 'A platform admin cannot delete their own account. Ask another admin to remove the admin role first.',
+    ur: 'پلیٹ فارم ایڈمن اپنا اکاؤنٹ حذف نہیں کر سکتا۔ پہلے کسی دوسرے ایڈمن سے ایڈمن کا کردار ہٹوائیں۔',
+  },
   ALREADY_DECIDED: {
     en: 'This has already been decided.',
     ur: 'اس کا فیصلہ پہلے ہی ہو چکا ہے۔',

@@ -154,7 +154,7 @@ function AttemptPanel({ base, view, onDone }: { base: string; view: LearnerStepV
         }}
       >
         <ErrorBox error={action.error} />
-        <Field label={t("what_did_you_try")}>
+        <Field label={t("what_did_you_try")} hint={t("attempt_min_hint")}>
           <textarea required minLength={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <Field label={t("output_optional")}>

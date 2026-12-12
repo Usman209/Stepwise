@@ -29,6 +29,7 @@ function stepForReview(s: StepRow): StepForReview {
     checkConfig: s.checkConfig,
     aiGenerated: s.aiGenerated,
     humanReviewedAt: s.humanReviewedAt,
+    solutionMarkers: s.solutionMarkers,
   };
 }
 

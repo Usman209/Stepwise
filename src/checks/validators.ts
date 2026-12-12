@@ -90,12 +90,51 @@ export interface GithubClientOptions {
   token?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /** Shared across check runs: a class hitting "check" on the same repos at a deadline. */
+  cache?: GithubCache;
+  /** Extra tries after a 429/5xx/network error (default 2). */
+  retries?: number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 type ApiResult =
   { kind: 'ok'; json: unknown } | { kind: 'missing' } | { kind: 'error'; status: number };
 
-async function gh(path: string, o: GithubClientOptions): Promise<ApiResult> {
+/**
+ * Tiny TTL cache for definitive GitHub answers (found / not found). Errors are never cached.
+ * Short TTL so a learner who just pushed a fix sees it on the next check.
+ */
+export class GithubCache {
+  private readonly rows = new Map<string, { at: number; value: ApiResult }>();
+  constructor(
+    private readonly ttlMs = 20_000,
+    private readonly max = 1000,
+    private readonly now = () => Date.now(),
+  ) {}
+
+  get(key: string): ApiResult | undefined {
+    const row = this.rows.get(key);
+    if (!row) return undefined;
+    if (this.now() - row.at > this.ttlMs) {
+      this.rows.delete(key);
+      return undefined;
+    }
+    return row.value;
+  }
+
+  set(key: string, value: ApiResult) {
+    if (value.kind === 'error') return;
+    if (this.rows.size >= this.max) this.rows.delete(this.rows.keys().next().value!);
+    this.rows.set(key, { at: this.now(), value });
+  }
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function ghOnce(
+  path: string,
+  o: GithubClientOptions,
+): Promise<ApiResult & { retryAfterMs?: number }> {
   const f = o.fetchImpl ?? fetch;
   try {
     const res = await f(`${o.apiUrl}${path}`, {
@@ -111,10 +150,35 @@ async function gh(path: string, o: GithubClientOptions): Promise<ApiResult> {
     if (res.ok) return { kind: 'ok', json: await res.json().catch(() => null) };
     // 404 is a real answer ("not there", or private). 403/429/5xx are rate limits or outages.
     if (res.status === 404) return { kind: 'missing' };
-    return { kind: 'error', status: res.status };
+    const ra = Number(res.headers.get('retry-after'));
+    return {
+      kind: 'error',
+      status: res.status,
+      retryAfterMs: Number.isFinite(ra) && ra > 0 ? ra * 1000 : undefined,
+    };
   } catch {
     return { kind: 'error', status: 0 };
   }
+}
+
+async function gh(path: string, o: GithubClientOptions): Promise<ApiResult> {
+  const cached = o.cache?.get(path);
+  if (cached) return cached;
+  const retries = o.retries ?? 2;
+  const sleep = o.sleep ?? defaultSleep;
+  let r = await ghOnce(path, o);
+  for (
+    let i = 0;
+    i < retries && r.kind === 'error' && (r.status === 0 || r.status === 429 || r.status >= 500);
+    i++
+  ) {
+    // Exponential backoff; honour a short Retry-After, but never block a worker for long.
+    await sleep(Math.min(r.retryAfterMs ?? 500 * 2 ** i, 5_000));
+    r = await ghOnce(path, o);
+  }
+  const result: ApiResult = r.kind === 'error' ? { kind: 'error', status: r.status } : r;
+  o.cache?.set(path, result);
+  return result;
 }
 
 const enc = (p: string) => p.split('/').map(encodeURIComponent).join('/');

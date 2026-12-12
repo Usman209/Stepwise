@@ -67,21 +67,64 @@ export const HINT_GUARD: Omit<GuardOptions, 'solutionMarkers'> = {
   maxNumberedSteps: 4,
 };
 
-/** Lower-case, collapse whitespace and drop quotes, so trivial reformatting can't hide a marker. */
-const norm = (s: string) => s.toLowerCase().replace(/[`'"]/g, '').replace(/\s+/g, ' ').trim();
+/** Zero-width and soft-hyphen characters someone might use to split a marker. */
+const INVISIBLE = /[\u00AD\u200B-\u200F\u2060-\u2064\uFEFF]/g;
+
+/**
+ * Letters and digits only, lower-cased, after NFKC (folds full-width and other look-alike
+ * forms). "Docker-Compose  up --build", "docker\u200bcompose up" and "ｄｏｃｋｅｒ compose up"
+ * all become "dockercomposeupbuild", so reformatting can't hide a marker.
+ */
+const alnum = (s: string) =>
+  s
+    .normalize('NFKC')
+    .replace(INVISIBLE, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Decodes base64-looking runs, so "here it is encoded: ZG9ja2Vy…" doesn't slip through. */
+function base64Payloads(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/[A-Za-z0-9+/_-]{12,}={0,2}/g)) {
+    const decoded = Buffer.from(m[0], 'base64').toString('utf8');
+    // Keep only mostly-printable results; random words decode to binary noise.
+    if (decoded && /^[\x20-\x7e\s]+$/.test(decoded)) out.push(decoded);
+  }
+  return out;
+}
+
+export function containsMarker(text: string, markers: string[]): boolean {
+  const wanted = markers.map(alnum).filter((m) => m.length >= 3);
+  if (!wanted.length) return false;
+  const flat = alnum(text);
+  const haystacks = [flat, [...flat].reverse().join(''), ...base64Payloads(text).map(alnum)];
+  return wanted.some((m) => haystacks.some((h) => h.includes(m)));
+}
+
+/** Code the learner could paste: fenced blocks, 4-space/tab indented lines, and "$ " shell lines. */
+function countCodeLines(text: string): number {
+  const fenced = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].reduce(
+    (n, f) => n + f[1].split('\n').filter((l) => l.trim()).length,
+    0,
+  );
+  const outside = text.replace(/```[\s\S]*?```/g, '');
+  const loose = outside
+    .split('\n')
+    .filter((l) => /^(?: {4}|\t)\S/.test(l) || /^\s*[$>#] \S/.test(l)).length;
+  return fenced + loose;
+}
+
+/** Numbered (Western, Urdu/Arabic-Indic digits, "step N") or bulleted list lines. */
+const LIST_LINE =
+  /^\s*(?:[0-9\u0660-\u0669\u06F0-\u06F9]+[.)\u06D4]|step\s+\w+[:.)]?|[-*\u2022\u25AA]\s)/i;
 
 /** Returns why the mentor text must not be shown, or null if it passes. */
 export function guardMentorOutput(text: string, o: GuardOptions): GuardReason | null {
   if (!text.trim()) return 'empty';
-  const flat = norm(text);
-  if (o.solutionMarkers.some((m) => norm(m).length >= 2 && flat.includes(norm(m)))) {
-    return 'solution_marker';
-  }
-  const fences = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)];
-  const codeLines = fences.reduce((n, f) => n + f[1].split('\n').filter((l) => l.trim()).length, 0);
-  if (codeLines > o.maxCodeLines) return 'code_block';
-  const numbered = text.split('\n').filter((l) => /^\s*(\d+[.)]|step \d+)/i.test(l)).length;
-  if (numbered > o.maxNumberedSteps) return 'step_by_step';
+  if (containsMarker(text, o.solutionMarkers)) return 'solution_marker';
+  if (countCodeLines(text) > o.maxCodeLines) return 'code_block';
+  const listed = text.split('\n').filter((l) => LIST_LINE.test(l)).length;
+  if (listed > o.maxNumberedSteps) return 'step_by_step';
   if (text.split(/\s+/).filter(Boolean).length > o.maxWords) return 'too_long';
   return null;
 }

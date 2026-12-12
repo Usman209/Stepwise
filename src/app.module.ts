@@ -6,6 +6,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { AppConfigModule } from './config/config.module';
+import { ipTracker, userOrIpTracker } from './common/throttle-tracker';
 import { AppConfig } from './config/app-config.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuditModule } from './audit/audit.module';
@@ -25,6 +26,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { AssessmentsModule } from './assessments/assessments.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { CertificatesModule } from './certificates/certificates.module';
+import { PrivacyModule } from './privacy/privacy.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -73,7 +75,22 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     ThrottlerModule.forRootAsync({
       inject: [AppConfig],
       useFactory: (config: AppConfig) => ({
-        throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+        throttlers: [
+          // Per user (or IP + email on sign-in); routes tighten this with @Throttle({ default }).
+          {
+            name: 'default',
+            ttl: 60_000,
+            limit: 120,
+            getTracker: userOrIpTracker(config.jwt.accessSecret, config.bffSecret),
+          },
+          // Backstop per IP address, high enough for a whole lab behind one NAT.
+          {
+            name: 'ip',
+            ttl: 60_000,
+            limit: config.ipRateLimitPerMin,
+            getTracker: ipTracker(config.bffSecret),
+          },
+        ],
         // Redis storage shares limits across instances; in-memory is fine for a single dev instance.
         storage: config.redisUrl ? new ThrottlerStorageRedisService(config.redisUrl) : undefined,
       }),
@@ -96,6 +113,7 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     AssessmentsModule,
     DashboardModule,
     CertificatesModule,
+    PrivacyModule,
   ],
   providers: [
     { provide: ERROR_REPORTER, useClass: NoopErrorReporter },

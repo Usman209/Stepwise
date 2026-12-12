@@ -44,6 +44,15 @@ export class EnvVars {
   /** Login/register attempts per client IP per minute (refresh and invite lookups get 3x). */
   @Type(() => Number) @IsInt() @Min(1) AUTH_RATE_LIMIT_PER_MIN = 10;
 
+  /** Shared with the web BFF so it can pass each browser's real IP (x-client-ip). 32+ chars. */
+  @IsOptional() @IsString() @MinLength(32) BFF_SECRET?: string;
+
+  /** Backstop requests per IP per minute across all routes. Keep high: a lab shares one NAT address. */
+  @Type(() => Number) @IsInt() @Min(10) IP_RATE_LIMIT_PER_MIN = 1200;
+
+  /** Days to keep mentor chat/hint AI messages before the retention job deletes them. */
+  @Type(() => Number) @IsInt() @Min(7) AI_MESSAGE_RETENTION_DAYS = 180;
+
   /** fake = deterministic offline provider (default, used in tests); anthropic = Claude via the official SDK. */
   @IsIn(['fake', 'anthropic']) AI_PROVIDER: 'fake' | 'anthropic' = 'fake';
   @IsString() @MinLength(3) AI_AUTHORING_MODEL = 'claude-opus-5-5';

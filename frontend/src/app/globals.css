@@ -137,3 +137,4 @@ blockquote { margin: 0.75rem 0; padding: 0.5rem 0.75rem; border-inline-start: 3p
 .stats dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
 .certificate { max-width: 640px; margin: 1rem auto; text-align: center; }
 .certificate.revoked h1, .certificate.revoked h2 { text-decoration: line-through; }
+.danger-text { color: var(--danger); }

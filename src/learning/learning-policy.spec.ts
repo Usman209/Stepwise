@@ -1,4 +1,5 @@
 import {
+  isSubstantialAttempt,
   canAttempt,
   canChat,
   canRequestHint,
@@ -118,5 +119,14 @@ describe('LearningPolicy', () => {
   it('reveals "why" only after passing', () => {
     expect(revealsWhy('checking')).toBe(false);
     expect(revealsWhy('passed')).toBe(true);
+  });
+});
+
+describe('isSubstantialAttempt', () => {
+  it('needs a real sentence or pasted output', () => {
+    expect(isSubstantialAttempt('idk')).toBe(false);
+    expect(isSubstantialAttempt('  short one  ', '   ')).toBe(false);
+    expect(isSubstantialAttempt('I ran docker run and port 80 was busy')).toBe(true);
+    expect(isSubstantialAttempt('ran it', 'Error: EADDRINUSE :::80')).toBe(true);
   });
 });

@@ -51,6 +51,33 @@ export function acceptLanguage(req: NextRequest): string {
   return req.cookies.get(LOCALE_COOKIE)?.value === "ur" ? "ur" : "en";
 }
 
+const BFF_SECRET = process.env.BFF_SECRET ?? "";
+
+/**
+ * The browser's address as seen by the reverse proxy in front of this app: the last
+ * X-Forwarded-For entry (the one our proxy appended; earlier entries are client-supplied).
+ */
+export function clientIp(req: NextRequest): string {
+  const xff = req.headers.get("x-forwarded-for");
+  const hops = xff ? xff.split(",").map((h) => h.trim()).filter(Boolean) : [];
+  return hops[hops.length - 1] ?? req.headers.get("x-real-ip")?.trim() ?? "";
+}
+
+/**
+ * Headers for calls to the API. All web traffic reaches the API from this server's address, so
+ * with BFF_SECRET set we pass the real client IP; the API trusts it only with the matching secret.
+ * Without it, every web user would share one rate-limit bucket.
+ */
+export function upstreamHeaders(req: NextRequest | null, init: Record<string, string> = {}): Headers {
+  const h = new Headers(init);
+  if (BFF_SECRET && req) {
+    h.set("x-bff-secret", BFF_SECRET);
+    const ip = clientIp(req);
+    if (ip) h.set("x-client-ip", ip);
+  }
+  return h;
+}
+
 /**
  * Refresh tokens rotate on every use and the API treats reuse as theft (it ends the whole
  * session family). Parallel requests from several tabs could otherwise present the same
@@ -60,14 +87,14 @@ export function acceptLanguage(req: NextRequest): string {
 const inflight = new Map<string, { at: number; result: Promise<TokenPair | null> }>();
 const REUSE_MS = 30_000;
 
-export function refreshOnce(refreshToken: string): Promise<TokenPair | null> {
+export function refreshOnce(refreshToken: string, req: NextRequest | null = null): Promise<TokenPair | null> {
   const now = Date.now();
   for (const [k, v] of inflight) if (now - v.at > REUSE_MS) inflight.delete(k);
   const hit = inflight.get(refreshToken);
   if (hit) return hit.result;
   const result = fetch(`${API_URL}/api/v1/auth/refresh`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: upstreamHeaders(req, { "content-type": "application/json" }),
     body: JSON.stringify({ refreshToken }),
     cache: "no-store",
   })

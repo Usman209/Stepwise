@@ -233,6 +233,16 @@ describe('Learner engine (e2e)', () => {
     expect(check.body.error.code).toBe('ATTEMPT_REQUIRED');
   });
 
+  it('rejects a throwaway attempt (too short, no output) so hints cannot be farmed', async () => {
+    const res = await ctx
+      .http()
+      .post(step(enrollmentId, steps.quiz, '/attempts'))
+      .set(bearer(learner))
+      .send({ description: 'idk' });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('ATTEMPT_TOO_SHORT');
+  });
+
   it('logs an attempt with secrets and personal data scrubbed', async () => {
     const res = await ctx
       .http()
@@ -318,7 +328,7 @@ describe('Learner engine (e2e)', () => {
       .http()
       .post(step(enrollmentId, steps.url, '/attempts'))
       .set(bearer(learner))
-      .send({ description: 'Started the server' });
+      .send({ description: 'Started the server and it crashed on port 3000' });
     const res = await ctx
       .http()
       .post(step(enrollmentId, steps.url, '/hints'))
@@ -364,7 +374,7 @@ describe('Learner engine (e2e)', () => {
       .http()
       .post(step(enrollmentId, steps.evidence, '/attempts'))
       .set(bearer(learner))
-      .send({ description: 'Wrote it up' });
+      .send({ description: 'Wrote up what I changed in the compose file' });
     expect(attempt.status).toBe(201);
     const wrongRoute = await ctx
       .http()
@@ -457,7 +467,7 @@ describe('Learner engine (e2e)', () => {
         .http()
         .post(step(eid, steps.quiz, '/attempts'))
         .set(bearer(token))
-        .send({ description: 'tried things' });
+        .send({ description: 'tried changing the port mapping, still failing' });
     });
 
     it('falls back to the authored hint when the AI leaks the solution twice', async () => {
