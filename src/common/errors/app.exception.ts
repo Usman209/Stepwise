@@ -6,7 +6,7 @@ export class AppException extends Error {
   constructor(
     readonly code: ErrorCode,
     readonly status: HttpStatus,
-    readonly details?: Record<string, unknown>,
+    readonly details?: Record<string, unknown> | unknown[],
   ) {
     super(code);
   }

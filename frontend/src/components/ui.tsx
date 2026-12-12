@@ -185,6 +185,7 @@ export function Header() {
           {t("appName")}
         </Link>
         <Link href="/tracks">{t("nav_catalog")}</Link>
+        {me && <Link href="/learn">{t("nav_learning")}</Link>}
         {staff && <Link href="/studio">{t("nav_studio")}</Link>}
         {admin && <Link href="/admin">{t("nav_admin")}</Link>}
         <span className="spacer" />

@@ -18,6 +18,8 @@ import { JobsModule } from './jobs/jobs.module';
 import { AiModule } from './ai/ai.module';
 import { ContentModule } from './content/content.module';
 import { AiAuthoringModule } from './ai-authoring/ai-authoring.module';
+import { LearningModule } from './learning/learning.module';
+import { AiMentorModule } from './ai-mentor/ai-mentor.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -82,6 +84,8 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     AiModule,
     ContentModule,
     AiAuthoringModule,
+    LearningModule,
+    AiMentorModule,
   ],
   providers: [
     { provide: ERROR_REPORTER, useClass: NoopErrorReporter },

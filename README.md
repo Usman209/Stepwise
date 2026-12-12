@@ -63,6 +63,25 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
 - **AI provider:** `AI_PROVIDER=fake` (default) works offline. For Claude, set `AI_PROVIDER=anthropic` and sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`).
 - **Jobs:** with `REDIS_URL`, jobs run on BullMQ. Without it they run in-process (dev/test only, not durable).
 
+## Learner engine
+
+- **Enroll:** `POST /tracks/:id/enroll` pins you to that published revision, with one enrollment per track lineage. `GET /me/enrollments` and `GET /enrollments/:id` show progress.
+- **Step states:** `locked → available → attempted → checking → passed`. The rules live in one pure, unit-tested function, `src/learning/learning-policy.ts`.
+  - **Try first:** hints and checks unlock only after `POST …/attempts`. Attempt text is scrubbed of secrets and personal data before it is stored.
+  - **Hints:** `POST …/hints` uses one hint from the teacher's ladder, up to the step limit, inside a row lock. With a `question`, the AI mentor rephrases that hint.
+    - The mentor never sees solution markers or who the learner is.
+    - Its output is guarded against solution markers, code blocks and step-by-step answers.
+    - After two failed guards the learner gets the authored hint. Every model reply is stored for audit.
+  - **AI modes:** `no_ai` steps refuse hints, and no-AI tests are always `no_ai`. `full_ai` steps also allow `POST …/mentor/messages` (chat).
+  - **Budget:** each learner has a daily request and token budget (`AI_LEARNER_DAILY_*`).
+- **Checks:** `POST …/check`.
+  - Quiz is graded on the server; correct answers are never sent to the client.
+  - URL and GitHub checks run as background jobs; poll `GET /check-runs/:id`.
+  - URL checks are protected against SSRF: public IPs only, pinned DNS, allow-listed ports, redirects re-validated, a 5 s timeout and a 64 KB cap.
+  - A GitHub outage or rate limit is recorded as `error` and does not count against the learner.
+- **Evidence and no-AI tests:** `POST …/submissions` puts the step into `checking`. Teacher and peer reviews come in Phase 5.
+- **"Why"** is revealed only after the step is passed.
+
 ## Web app (frontend/)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).
@@ -77,7 +96,8 @@ npm run dev                  # http://localhost:3001  (API must be running on :3
 - **Auth (backend-for-frontend):** Next route handlers under `/bff/*` call the API and keep the access and refresh tokens in httpOnly cookies, so browser JavaScript never sees them. `/bff/api/<path>` proxies to `/api/v1/<path>`. It refreshes the session when the access token expires and makes one refresh per token, so parallel tabs don't trip refresh-reuse detection. Mutating requests must come from the app's own origin.
 - **Pages:**
   - sign in and register (`?invite=`), Google callback, `/invite/[token]`, profile
-  - track catalog and outline
+  - track catalog and outline, enroll
+  - **My learning:** progress per track; the step page has the task, planted problems, safety notes, attempt log, hint ladder, the check (quiz, URL, GitHub, or evidence) with live status, "why" after passing, and mentor chat on full-AI steps
   - **Studio:** create and edit tracks, projects and steps; readiness; submit, approve and revise; AI draft with job polling; review history
   - **Institutions:** members and roles, invitations
 - **Language:** the `sw_locale` cookie sets `<html lang dir>` and is forwarded as `Accept-Language`, so API errors are localized too.
@@ -94,9 +114,11 @@ src/
   users/         /me
   institutions/  institutions, members, invitations
   content/       tracks, projects, steps, approval workflow, readiness rules
-  checks/        check configuration schemas (validators run in Phase 4)
+  checks/        check config schemas, validators (quiz, SSRF-safe URL, GitHub)
   ai/            AiProvider (Anthropic, Fake), versioned prompt registry
   ai-authoring/  AI draft jobs and output validation
+  learning/      enrollments, step progress, attempts, check runs, submissions
+  ai-mentor/     hints and chat: guardrails, budget, prompts
   jobs/          job queue (BullMQ or in-process)
   audit/         append-only audit log
   health/ metrics/

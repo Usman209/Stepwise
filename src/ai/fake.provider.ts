@@ -80,4 +80,10 @@ export function fakeTrackDraft(projectCount: number, stepsPerProject: number) {
 const DEFAULT_RESPONDERS: Record<string, Responder> = {
   'authoring.track_draft': (req) =>
     fakeTrackDraft(Number(req.meta?.projectCount ?? 1), Number(req.meta?.stepsPerProject ?? 2)),
+  'mentor.hint': () => ({
+    hint: 'Look closely at the first line of the error and the file it names.',
+  }),
+  'mentor.chat': () => ({
+    reply: 'Let us look at the error together. What does the first line say?',
+  }),
 };

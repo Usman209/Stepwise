@@ -68,6 +68,20 @@ export class AppConfig {
       authoringModel: this.get('AI_AUTHORING_MODEL'),
       mentorModel: this.get('AI_MENTOR_MODEL'),
       authoringTimeoutMs: this.get('AI_AUTHORING_TIMEOUT_MS'),
+      mentorTimeoutMs: this.get('AI_MENTOR_TIMEOUT_MS'),
+      learnerDailyTokens: this.get('AI_LEARNER_DAILY_TOKENS'),
+      learnerDailyRequests: this.get('AI_LEARNER_DAILY_REQUESTS'),
+    };
+  }
+  get checks() {
+    return {
+      githubToken: this.get('GITHUB_TOKEN'),
+      githubApiUrl: this.get('GITHUB_API_URL').replace(/\/$/, ''),
+      urlPorts: this.get('URL_CHECK_PORTS')
+        .split(',')
+        .map((p) => Number(p.trim()))
+        .filter((p) => Number.isInteger(p) && p > 0 && p < 65536),
+      urlAllowPrivate: this.get('URL_CHECK_ALLOW_PRIVATE') === 'true' && !this.isProd,
     };
   }
   get runWorkers() {

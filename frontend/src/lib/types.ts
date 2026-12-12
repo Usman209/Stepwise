@@ -182,3 +182,106 @@ export interface Invitation {
   revokedAt: string | null;
   createdAt: string;
 }
+
+// ───────────── Learning (Phase 4) ─────────────
+
+export type StepState = "locked" | "available" | "attempted" | "checking" | "passed";
+
+export interface EnrollmentSummary {
+  id: string;
+  status: "active" | "completed" | "withdrawn";
+  createdAt: string;
+  completedAt: string | null;
+  track: { id: string; title: LText; summary: LText; subject: string; level: TrackLevel; revision: number };
+  progress: { total: number; passed: number; currentStepId: string | null };
+}
+
+export interface EnrollmentDetail extends EnrollmentSummary {
+  projects: {
+    id: string;
+    title: LText;
+    goal: LText;
+    steps: {
+      id: string;
+      title: LText;
+      toolLevel: ToolLevel;
+      checkType: CheckType;
+      estimatedMinutes: number | null;
+      state: StepState;
+      attemptCount: number;
+      hintsUsed: number;
+    }[];
+  }[];
+}
+
+export interface QuizCheck {
+  passMark: number;
+  questions: { prompt: LText; options: LText[]; multiple: boolean; explanation?: LText }[];
+}
+export interface UrlCheck {
+  expectStatus: number;
+  expectBodyContains?: string;
+  pathHint?: string;
+}
+export interface GithubCheck {
+  rules: { kind: string; path?: string }[];
+}
+export interface EvidenceCheck {
+  prompt: LText;
+  rubric: LText[];
+  reviewer: "teacher" | "peer";
+  acceptsFile: boolean;
+}
+
+export interface CheckRun {
+  id: string;
+  checkType?: CheckType;
+  status: "queued" | "running" | "passed" | "failed" | "error";
+  result: Record<string, unknown> | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export type LearnerStepBody =
+  | { id: string; title: LText; checkType: CheckType; locked: true }
+  | {
+      id: string;
+      title: LText;
+      task: LText;
+      plantedProblems: { title: LText; symptom: LText; realWorldContext: LText }[];
+      toolLevel: ToolLevel;
+      toolNotes: ToolNotes | null;
+      checkType: CheckType;
+      check: QuizCheck | UrlCheck | GithubCheck | EvidenceCheck | { timeLimitMinutes: number };
+      estimatedMinutes: number | null;
+      locked: false;
+      why?: LText;
+    };
+
+export interface LearnerStepView {
+  enrollmentId: string;
+  position: { sequence: number; total: number };
+  prevStepId: string | null;
+  nextStepId: string | null;
+  step: LearnerStepBody;
+  aiMode: AiMode;
+  progress: {
+    state: StepState;
+    attemptCount: number;
+    hintsUsed: number;
+    hintLimit: number;
+    failedChecks: number;
+    passedAt: string | null;
+  };
+  hints: { id: string; level: number; shown: string; source: "authored" | "ai"; learnerQuestion: string | null; createdAt: string }[];
+  attempts: { id: string; description: string; artifacts: { output?: string }; createdAt: string }[];
+  lastCheck: CheckRun | null;
+  submission: { id: string; body: string; url: string | null; status: string; createdAt: string } | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "learner" | "mentor" | "system_refusal";
+  content: string;
+  createdAt: string;
+}

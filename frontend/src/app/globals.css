@@ -107,3 +107,18 @@ th, td { text-align: start; padding: 0.5rem 0.25rem; border-bottom: 1px solid va
 .ltext { display: grid; gap: 0 0.75rem; grid-template-columns: 1fr; }
 @media (min-width: 640px) { .ltext { grid-template-columns: 1fr 1fr; } }
 details > summary { cursor: pointer; font-weight: 600; padding: 0.25rem 0; }
+.progress { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 0.5rem 0; }
+.progress > span { display: block; height: 100%; background: var(--brand); }
+.steps-list { list-style: none; padding: 0; margin: 0; }
+.steps-list li { display: flex; gap: 0.5rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.state-dot { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--line); flex: none; }
+.state-dot.available, .state-dot.attempted { background: var(--warn); }
+.state-dot.checking { background: var(--brand); }
+.state-dot.passed { background: var(--ok); }
+.chat { display: flex; flex-direction: column; gap: 0.5rem; max-height: 50vh; overflow-y: auto; margin-bottom: 0.75rem; }
+.bubble { padding: 0.5rem 0.75rem; border-radius: 10px; max-width: 90%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.learner { align-self: flex-end; background: var(--brand); color: var(--brand-fg); }
+.bubble.mentor, .bubble.system_refusal { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); }
+.prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.option { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0; }
+.option input { width: auto; min-height: auto; }

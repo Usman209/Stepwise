@@ -29,7 +29,7 @@ enum OAuthProvider {
 model User {
   id              String    @id @default(uuid(7)) @db.Uuid
   email           String    @unique // stored lower-cased
-  passwordHash    String?   // null for Google-only accounts
+  passwordHash    String? // null for Google-only accounts
   displayName     String    @db.VarChar(80)
   locale          Locale    @default(en)
   isPlatformAdmin Boolean   @default(false)
@@ -42,11 +42,13 @@ model User {
   memberships        Membership[]
   refreshTokens      RefreshToken[]
   oauthAccounts      OAuthAccount[]
-  invitationsCreated Invitation[]   @relation("InvitationCreatedBy")
+  invitationsCreated Invitation[]    @relation("InvitationCreatedBy")
   auditLogs          AuditLog[]
-  tracksCreated      Track[]        @relation("TrackCreatedBy")
+  tracksCreated      Track[]         @relation("TrackCreatedBy")
   contentReviews     ContentReview[]
   aiDraftJobs        AiDraftJob[]
+  enrollments        Enrollment[]
+  aiUsage            AiUsageDaily[]
 
   @@map("users")
 }
@@ -254,6 +256,7 @@ model Track {
   projects    Project[]
   reviews     ContentReview[]
   draftJobs   AiDraftJob[]
+  enrollments Enrollment[]
 
   @@unique([lineageId, revision])
   @@index([institutionId, status])
@@ -280,31 +283,32 @@ model Project {
 /// The 6-part step template: task, planted problems, try-first gate (enforced by the learner engine),
 /// hint ladder, check, and "why" (revealed only after the check passes).
 model Step {
-  id                String     @id @default(uuid(7)) @db.Uuid
-  projectId         String     @db.Uuid
+  id                String    @id @default(uuid(7)) @db.Uuid
+  projectId         String    @db.Uuid
   position          Int
   title             Json
   task              Json
-  plantedProblems   Json       @default("[]")
-  hints             Json       @default("[]")
-  maxHints          Int        @default(3)
+  plantedProblems   Json      @default("[]")
+  hints             Json      @default("[]")
+  maxHints          Int       @default(3)
   why               Json
   toolLevel         ToolLevel
-  toolNotes         Json       @default("{}")
+  toolNotes         Json      @default("{}")
   aiMode            AiMode? // null = use the track default
   checkType         CheckType
   checkConfig       Json
   /// Teacher-only strings that would give the answer away (exact commands, config lines).
   /// Never shown to learners and never sent to the mentor model; used by the output guard.
-  solutionMarkers   String[]   @default([])
+  solutionMarkers   String[]  @default([])
   estimatedMinutes  Int?
-  aiGenerated       Boolean    @default(false)
+  aiGenerated       Boolean   @default(false)
   humanReviewedAt   DateTime?
-  humanReviewedById String?    @db.Uuid
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
+  humanReviewedById String?   @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project  Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  progress StepProgress[]
 
   @@index([projectId, position])
   @@map("steps")
@@ -365,4 +369,203 @@ model PromptVersion {
 
   @@unique([key, version])
   @@map("prompt_versions")
+}
+
+// ───────────────────────── Learning (Phase 4) ─────────────────────────
+
+enum EnrollmentStatus {
+  active
+  completed
+  withdrawn
+}
+
+enum StepState {
+  locked
+  available
+  attempted
+  checking
+  passed
+}
+
+enum CheckRunStatus {
+  queued
+  running
+  passed
+  failed
+  error // infrastructure problem (timeout, rate limit): not counted against the learner
+}
+
+enum SubmissionStatus {
+  pending
+  approved
+  changes_requested
+}
+
+enum MentorKind {
+  hint
+  chat
+}
+
+enum AiMessageRole {
+  learner
+  mentor
+  system_refusal
+}
+
+enum HintSource {
+  authored
+  ai
+}
+
+/// A learner's place in one track lineage, pinned to the revision they enrolled in.
+model Enrollment {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  userId      String           @db.Uuid
+  trackId     String           @db.Uuid // the pinned published revision
+  lineageId   String           @db.Uuid
+  status      EnrollmentStatus @default(active)
+  createdAt   DateTime         @default(now())
+  completedAt DateTime?
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track Track          @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  steps StepProgress[]
+
+  @@unique([userId, lineageId])
+  @@index([trackId])
+  @@map("enrollments")
+}
+
+/// Per-step state and counters. The process evidence (attempts, hints, checks) hangs off this row.
+model StepProgress {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  enrollmentId   String    @db.Uuid
+  stepId         String    @db.Uuid
+  /// Global order across the track (project position, then step position).
+  sequence       Int
+  state          StepState @default(locked)
+  attemptCount   Int       @default(0)
+  hintsUsed      Int       @default(0)
+  failedChecks   Int       @default(0)
+  lastActivityAt DateTime?
+  passedAt       DateTime?
+  createdAt      DateTime  @default(now())
+
+  enrollment  Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  step        Step          @relation(fields: [stepId], references: [id], onDelete: Restrict)
+  attempts    Attempt[]
+  hints       HintRequest[]
+  checkRuns   CheckRun[]
+  submissions Submission[]
+  aiMessages  AiMessage[]
+
+  @@unique([enrollmentId, stepId])
+  @@unique([enrollmentId, sequence])
+  @@index([state, lastActivityAt])
+  @@map("step_progress")
+}
+
+/// "I tried this": what the learner did before asking for help (try-first evidence).
+model Attempt {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  progressId  String   @db.Uuid
+  description String   @db.VarChar(4000)
+  /// Small, learner-supplied artifacts, e.g. { output: "error text" }.
+  artifacts   Json     @default("{}")
+  createdAt   DateTime @default(now())
+
+  progress StepProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+
+  @@index([progressId, createdAt])
+  @@map("attempts")
+}
+
+model HintRequest {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  progressId      String     @db.Uuid
+  level           Int
+  learnerQuestion String?    @db.VarChar(1000)
+  /// What the learner was shown (authored hint, or the guarded AI rephrasing).
+  shown           String     @db.Text
+  source          HintSource
+  aiMessageId     String?    @unique @db.Uuid
+  createdAt       DateTime   @default(now())
+
+  progress  StepProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+  aiMessage AiMessage?   @relation(fields: [aiMessageId], references: [id], onDelete: SetNull)
+
+  @@index([progressId, createdAt])
+  @@map("hint_requests")
+}
+
+/// Every mentor exchange, with the prompt version and model, so teachers can audit what the AI said.
+model AiMessage {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  progressId     String        @db.Uuid
+  kind           MentorKind
+  role           AiMessageRole
+  content        String        @db.Text
+  promptKey      String?       @db.VarChar(80)
+  promptVersion  Int?
+  model          String?       @db.VarChar(80)
+  inputTokens    Int           @default(0)
+  outputTokens   Int           @default(0)
+  guardTriggered Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+
+  progress    StepProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+  hintRequest HintRequest?
+
+  @@index([progressId, kind, createdAt])
+  @@map("ai_messages")
+}
+
+/// Per-learner daily AI budget counter (UTC day).
+model AiUsageDaily {
+  userId       String   @db.Uuid
+  day          DateTime @db.Date
+  requests     Int      @default(0)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@map("ai_usage_daily")
+}
+
+model CheckRun {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  progressId String         @db.Uuid
+  checkType  CheckType
+  status     CheckRunStatus @default(queued)
+  /// What the learner submitted (URL, repo, quiz answers). No secrets.
+  input      Json
+  /// Small summary for the learner: per-rule results, reason codes. No response bodies.
+  result     Json?
+  createdAt  DateTime       @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  progress StepProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+
+  @@index([progressId, createdAt])
+  @@map("check_runs")
+}
+
+/// Evidence for teacher/peer review. Reviews arrive in Phase 5.
+model Submission {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  progressId String           @db.Uuid
+  body       String           @db.VarChar(8000)
+  url        String?          @db.VarChar(2000)
+  status     SubmissionStatus @default(pending)
+  createdAt  DateTime         @default(now())
+  reviewedAt DateTime?
+
+  progress StepProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+
+  @@index([progressId, createdAt])
+  @@index([status, createdAt])
+  @@map("submissions")
 }

@@ -63,6 +63,54 @@ export const MESSAGES = {
     en: 'The AI service is not available right now. Please try again later.',
     ur: 'اے آئی سروس ابھی دستیاب نہیں۔ بعد میں کوشش کریں۔',
   },
+  STEP_LOCKED: {
+    en: 'Finish the previous step first.',
+    ur: 'پہلے پچھلا قدم مکمل کریں۔',
+  },
+  STEP_ALREADY_PASSED: {
+    en: 'You have already passed this step.',
+    ur: 'آپ یہ قدم پہلے ہی پاس کر چکے ہیں۔',
+  },
+  ATTEMPT_REQUIRED: {
+    en: 'Try it yourself first: log what you did, then run the check.',
+    ur: 'پہلے خود کوشش کریں: جو کیا وہ لکھیں، پھر جانچ چلائیں۔',
+  },
+  HINTS_LOCKED_TRY_FIRST: {
+    en: 'Hints unlock after your first attempt. Try it yourself first.',
+    ur: 'اشارے آپ کی پہلی کوشش کے بعد کھلتے ہیں۔ پہلے خود کوشش کریں۔',
+  },
+  HINT_LIMIT_REACHED: {
+    en: 'You have used all hints for this step.',
+    ur: 'آپ اس قدم کے تمام اشارے استعمال کر چکے ہیں۔',
+  },
+  AI_DISABLED: {
+    en: 'AI help is turned off for this step.',
+    ur: 'اس قدم کے لیے AI مدد بند ہے۔',
+  },
+  AI_MODE_NOT_ALLOWED: {
+    en: 'Open chat with the AI mentor is not enabled for this step.',
+    ur: 'اس قدم کے لیے AI مینٹر سے کھلی گفتگو فعال نہیں ہے۔',
+  },
+  AI_BUDGET_EXCEEDED: {
+    en: 'You have reached today\'s AI limit. Try again tomorrow.',
+    ur: 'آج کی AI حد پوری ہو گئی ہے۔ کل دوبارہ کوشش کریں۔',
+  },
+  CHECK_IN_PROGRESS: {
+    en: 'A check is already running for this step.',
+    ur: 'اس قدم کی جانچ پہلے سے جاری ہے۔',
+  },
+  CHECK_TYPE_MISMATCH: {
+    en: 'This step is checked differently.',
+    ur: 'اس قدم کی جانچ کا طریقہ مختلف ہے۔',
+  },
+  TRACK_NOT_PUBLISHED: {
+    en: 'This track is not open for enrollment.',
+    ur: 'اس ٹریک میں داخلہ کھلا نہیں ہے۔',
+  },
+  ENROLLMENT_NOT_ACTIVE: {
+    en: 'This enrollment is not active.',
+    ur: 'یہ داخلہ فعال نہیں ہے۔',
+  },
   INTERNAL: {
     en: 'Something went wrong. Please try again.',
     ur: 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
