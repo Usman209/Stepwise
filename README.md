@@ -133,6 +133,22 @@ Run them in `apps/api`, or from the root with `pnpm --filter @stepwise/api run <
   - `DELETE /me` needs your password, or the phrase `DELETE MY ACCOUNT` for Google-only accounts. It deletes enrollments and everything under them (progress, attempts, AI messages, submissions, tests, certificates), memberships and tokens, then anonymises the user row. Platform admins must hand over first.
 - **Retention:** runs daily in the worker, or in the single process when there's no Redis. It deletes AI messages older than `AI_MESSAGE_RETENTION_DAYS`, refresh tokens expired over 30 days ago, and expired join-code hashes.
 
+## Tenancy and versions (Phase 7.0)
+
+- **Tenants are institutions.** Tenant-owned rows carry `tenantId`; `NULL` means the platform catalog or a self-learner. Users have no tenant: membership decides it.
+- **Row-level security** protects `step_versions`, `rubrics`, `rubric_versions`, `step_submissions`, `submission_attempts`, `decisions`, `submission_check_runs`, `ai_calls` and `audit_logs`. Run tenant work through `prisma.withTenant(tenantId, tx => ...)`: it switches the transaction to the restricted role `stepwise_app` and sets `app.tenant_id`, so even raw SQL sees only that tenant's rows (plus read-only platform content).
+- **The database enforces:**
+  - `tenantId` matches the parent row;
+  - published step versions are immutable;
+  - pinning a rubric version locks it;
+  - a submission's pinned versions never change;
+  - decisions are append-only;
+  - attempts are never overwritten.
+
+  Account erasure may delete decisions and attempts after `set_config('app.erasure', 'on', true)`.
+- **Reversible migrations:** from this migration on, each one ships a `down.sql`. `test/migrations.e2e-spec.ts` applies, reverts and re-applies them in a scratch database.
+- **Production:** the API should log in as `stepwise_app` (`ALTER ROLE stepwise_app LOGIN PASSWORD ...`), keeping the owner login for migrations only. Then no query can switch back to the owner role.
+
 ## Web app (apps/web)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).

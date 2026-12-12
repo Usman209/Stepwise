@@ -39,18 +39,23 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  memberships        Membership[]
-  refreshTokens      RefreshToken[]
-  oauthAccounts      OAuthAccount[]
-  invitationsCreated Invitation[]    @relation("InvitationCreatedBy")
-  auditLogs          AuditLog[]
-  tracksCreated      Track[]         @relation("TrackCreatedBy")
-  contentReviews     ContentReview[]
-  aiDraftJobs        AiDraftJob[]
-  enrollments        Enrollment[]
-  aiUsage            AiUsageDaily[]
-  cohortsCreated     Cohort[]        @relation("CohortCreatedBy")
-  reviews            Review[]
+  memberships           Membership[]
+  refreshTokens         RefreshToken[]
+  oauthAccounts         OAuthAccount[]
+  invitationsCreated    Invitation[]     @relation("InvitationCreatedBy")
+  auditLogs             AuditLog[]
+  tracksCreated         Track[]          @relation("TrackCreatedBy")
+  contentReviews        ContentReview[]
+  aiDraftJobs           AiDraftJob[]
+  enrollments           Enrollment[]
+  aiUsage               AiUsageDaily[]
+  cohortsCreated        Cohort[]         @relation("CohortCreatedBy")
+  reviews               Review[]
+  stepVersionsPublished StepVersion[]    @relation("StepVersionPublishedBy")
+  rubricVersionsCreated RubricVersion[]  @relation("RubricVersionCreatedBy")
+  stepSubmissions       StepSubmission[]
+  decisions             Decision[]       @relation("DecisionDecidedBy")
+  aiCalls               AiCall[]
 
   @@map("users")
 }
@@ -88,17 +93,32 @@ model RefreshToken {
 }
 
 model Institution {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String   @db.VarChar(160)
-  slug      String   @unique @db.VarChar(80)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String   @id @default(uuid(7)) @db.Uuid
+  name              String   @db.VarChar(160)
+  slug              String   @unique @db.VarChar(80)
+  /// Tenant AI settings (access mode, model choices). Validated by @stepwise/schema in Phase 7.5.
+  aiPolicy          Json     @default("{}")
+  /// AI may auto-pass practice steps only when this is true (and the step allows it). Off by default.
+  aiAutoPassAllowed Boolean  @default(false)
+  storageQuotaBytes BigInt   @default(5368709120)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  memberships Membership[]
-  invitations Invitation[]
-  tracks      Track[]
-  cohorts     Cohort[]
+  memberships     Membership[]
+  invitations     Invitation[]
+  tracks          Track[]
+  cohorts         Cohort[]
+  stepVersions    StepVersion[]
+  rubrics         Rubric[]
+  rubricVersions  RubricVersion[]
+  stepSubmissions StepSubmission[]
+  attempts        SubmissionAttempt[]
+  decisions       Decision[]
+  checkRuns       SubmissionCheckRun[]
+  aiCalls         AiCall[]
+  auditLogs       AuditLog[]
 
+  /// Institutions are the tenants of Phase 7.
   @@map("institutions")
 }
 
@@ -148,10 +168,16 @@ model AuditLog {
   subjectId   String?  @db.Uuid
   meta        Json?
   requestId   String?  @db.VarChar(64)
+  /// Null for platform-level and self-learner actions. Row-level security applies.
+  tenantId    String?  @db.Uuid
+  before      Json?
+  after       Json?
   createdAt   DateTime @default(now())
 
-  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actor  User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  tenant Institution? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
+  @@index([tenantId, createdAt])
   @@index([subjectType, subjectId])
   @@index([actorId, createdAt])
   @@map("audit_logs")
@@ -261,6 +287,7 @@ model Track {
   draftJobs   AiDraftJob[]
   enrollments Enrollment[]
   cohorts     Cohort[]
+  rubrics     Rubric[]
 
   @@unique([lineageId, revision])
   @@index([institutionId, status])
@@ -311,8 +338,14 @@ model Step {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  project  Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  progress StepProgress[]
+  /// The version learners get; versions are immutable once published.
+  currentPublishedVersionId String? @unique @db.Uuid
+
+  project                 Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  progress                StepProgress[]
+  versions                StepVersion[]  @relation("StepVersions")
+  currentPublishedVersion StepVersion?   @relation("StepCurrentVersion", fields: [currentPublishedVersionId], references: [id], onDelete: Restrict)
+  aiCalls                 AiCall[]
 
   @@index([projectId, position])
   @@map("steps")
@@ -777,4 +810,219 @@ model ReteachSuggestion {
 
   @@index([cohortId, status])
   @@map("reteach_suggestions")
+}
+
+// ─────────────────────── Phase 7.0 foundation: versions, submissions, decisions ───────────────────────
+// Tenant-owned rows carry tenantId (null = platform catalog or self-learner) and are protected by
+// row-level security; see the migration and src/prisma/tenant.ts (withTenant).
+// Triggers keep tenantId equal to the parent's, and make published versions and decisions immutable.
+
+/// One version of a step's definition (@stepwise/schema StepDefinition). Immutable once published.
+model StepVersion {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String?   @db.Uuid
+  stepId        String    @db.Uuid
+  version       Int
+  definition    Json
+  publishedAt   DateTime?
+  publishedById String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+
+  tenant      Institution?     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  step        Step             @relation("StepVersions", fields: [stepId], references: [id], onDelete: Restrict)
+  currentOf   Step?            @relation("StepCurrentVersion")
+  publishedBy User?            @relation("StepVersionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  submissions StepSubmission[]
+
+  @@unique([stepId, version])
+  @@index([tenantId])
+  @@map("step_versions")
+}
+
+/// A rubric inside one track revision. Its definitions live in RubricVersion.
+model Rubric {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String?  @db.Uuid
+  trackId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  tenant   Institution?    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  track    Track           @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  versions RubricVersion[]
+
+  @@index([tenantId])
+  @@index([trackId])
+  @@map("rubrics")
+}
+
+/// One version of a rubric (@stepwise/schema Rubric). Locked (immutable) once a submission pins it.
+model RubricVersion {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String?   @db.Uuid
+  rubricId    String    @db.Uuid
+  version     Int
+  definition  Json
+  lockedAt    DateTime?
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+
+  tenant      Institution?     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  rubric      Rubric           @relation(fields: [rubricId], references: [id], onDelete: Restrict)
+  createdBy   User?            @relation("RubricVersionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  submissions StepSubmission[]
+
+  @@unique([rubricId, version])
+  @@index([tenantId])
+  @@map("rubric_versions")
+}
+
+enum SubmissionState {
+  in_progress
+  submitted
+  evaluating
+  passed
+  changes_requested
+  failed_checks
+  under_appeal
+  overridden
+}
+
+/// A learner's work on one step version. Pins the step and rubric versions it is judged against.
+/// (Phase 4's evidence table "submissions" stays until Phase 7b moves its features here.)
+model StepSubmission {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  tenantId        String?         @db.Uuid
+  learnerId       String          @db.Uuid
+  stepVersionId   String          @db.Uuid
+  rubricVersionId String?         @db.Uuid
+  /// Snapshot of the latest attempt (@stepwise/schema Snapshot).
+  snapshot        Json            @default("{}")
+  state           SubmissionState @default(in_progress)
+  attemptCount    Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  tenant        Institution?         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  learner       User                 @relation(fields: [learnerId], references: [id], onDelete: Restrict)
+  stepVersion   StepVersion          @relation(fields: [stepVersionId], references: [id], onDelete: Restrict)
+  rubricVersion RubricVersion?       @relation(fields: [rubricVersionId], references: [id], onDelete: Restrict)
+  attempts      SubmissionAttempt[]
+  decisions     Decision[]
+  checkRuns     SubmissionCheckRun[]
+
+  @@unique([learnerId, stepVersionId])
+  @@index([tenantId, state])
+  @@index([stepVersionId, state])
+  @@map("step_submissions")
+}
+
+/// Every hand-in is a new attempt; attempts are never overwritten.
+model SubmissionAttempt {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  tenantId     String?         @db.Uuid
+  submissionId String          @db.Uuid
+  attemptNo    Int
+  snapshot     Json
+  state        SubmissionState
+  createdAt    DateTime        @default(now())
+
+  tenant     Institution?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  submission StepSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, attemptNo])
+  @@index([tenantId])
+  @@map("submission_attempts")
+}
+
+enum DeciderKind {
+  learner
+  teacher
+  peer
+  ai
+  system
+}
+
+/// Append-only log of every state change: who or what decided, why, scores, and AI model + prompt.
+model Decision {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  tenantId        String?         @db.Uuid
+  submissionId    String          @db.Uuid
+  attemptNo       Int?
+  fromState       SubmissionState
+  toState         SubmissionState
+  decidedByKind   DeciderKind
+  decidedById     String?         @db.Uuid
+  /// { [criterionId]: points } against the pinned rubric version.
+  rubricScores    Json?
+  reason          String          @db.VarChar(4000)
+  aiModel         String?         @db.VarChar(120)
+  aiPromptVersion String?         @db.VarChar(80)
+  createdAt       DateTime        @default(now())
+
+  tenant     Institution?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  submission StepSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  decidedBy  User?          @relation("DecisionDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([submissionId, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("decisions")
+}
+
+enum CheckOutcome {
+  queued
+  running
+  pass
+  fail
+  error
+}
+
+/// One automatic check of one attempt. Retrying the same input reuses the row (idempotency key).
+/// (Phase 4's "check_runs" stays until Phase 7c moves its checks here.)
+model SubmissionCheckRun {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  tenantId     String?      @db.Uuid
+  submissionId String       @db.Uuid
+  attemptNo    Int?
+  kind         String       @db.VarChar(40)
+  /// sha256 of the normalized check input.
+  inputHash    String       @db.Char(64)
+  status       CheckOutcome @default(queued)
+  evidence     Json         @default("{}")
+  /// Learner-facing explanation.
+  message      String?      @db.VarChar(2000)
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  tenant     Institution?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  submission StepSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, kind, inputHash])
+  @@index([tenantId])
+  @@map("submission_check_runs")
+}
+
+/// Every LLM call: who, which step, provider, model, prompt version, tokens and cost. No prompt text.
+model AiCall {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String?  @db.Uuid
+  learnerId      String?  @db.Uuid
+  stepId         String?  @db.Uuid
+  kind           String   @db.VarChar(40)
+  provider       String   @db.VarChar(40)
+  model          String   @db.VarChar(120)
+  promptVersion  String?  @db.VarChar(80)
+  tokensIn       Int      @default(0)
+  tokensOut      Int      @default(0)
+  costEstimate   Decimal  @default(0) @db.Decimal(12, 6)
+  moderationFlag Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  tenant  Institution? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  learner User?        @relation(fields: [learnerId], references: [id], onDelete: SetNull)
+  step    Step?        @relation(fields: [stepId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([learnerId, createdAt])
+  @@map("ai_calls")
 }
