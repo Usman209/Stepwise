@@ -3,6 +3,8 @@ import { validateSync } from 'class-validator';
 import { Prisma, PrismaClient } from '../../src/generated/prisma/client';
 import { CreateProjectDto, CreateStepDto } from '../../src/content/dto/content.dto';
 import { stepCreateData } from '../../src/content/curriculum.service';
+import { convertLegacyStep } from '../../src/content/legacy-step';
+import { parseRubric, parseStep } from '@stepwise/schema';
 import { DEPLOY_TRACK_ID, deployProjects, deployTrack } from './deploy-first-app';
 
 /** Fails loudly if seed content would not pass the API's own validation. */
@@ -64,12 +66,15 @@ export async function seedDeployTrack(
           goal: p.goal as unknown as Prisma.InputJsonValue,
         },
       });
-      await tx.step.createMany({
-        data: p.steps.map((s, i) => ({
-          ...stepCreateData(s, project.id, i, true),
-          ...(opts.autoPublish ? { humanReviewedAt: now, humanReviewedById: adminId } : {}),
-        })),
-      });
+      for (const [i, s] of p.steps.entries()) {
+        const step = await tx.step.create({
+          data: {
+            ...stepCreateData(s, project.id, i, true),
+            ...(opts.autoPublish ? { humanReviewedAt: now, humanReviewedById: adminId } : {}),
+          },
+        });
+        await seedStepVersion(tx, s, step.id, adminId, opts.autoPublish ? now : null);
+      }
     }
     if (opts.autoPublish) {
       await tx.track.update({
@@ -99,4 +104,51 @@ export async function seedDeployTrack(
     }
   });
   return { created: true, status: opts.autoPublish ? 'published' : 'draft' };
+}
+
+/**
+ * Phase 7: v1 of the step's definition (and of its rubric, for reviewed steps), converted from
+ * the legacy config and validated by @stepwise/schema. Published only when the track is.
+ */
+async function seedStepVersion(
+  tx: Prisma.TransactionClient,
+  legacy: CreateStepDto,
+  stepId: string,
+  adminId: string,
+  publishedAt: Date | null,
+) {
+  const rubricRow =
+    legacy.checkType === 'evidence'
+      ? await tx.rubric.create({ data: { trackId: DEPLOY_TRACK_ID, tenantId: null } })
+      : null;
+  const { definition, rubric } = convertLegacyStep(legacy, {
+    stepId,
+    trackLevel: deployTrack.level,
+    trackDefaultAiMode: deployTrack.defaultAiMode,
+    rubricId: rubricRow?.id,
+  });
+  if (rubricRow && rubric) {
+    await tx.rubricVersion.create({
+      data: {
+        rubricId: rubricRow.id,
+        version: 1,
+        definition: parseRubric(rubric),
+        createdById: adminId,
+      },
+    });
+  }
+  const version = await tx.stepVersion.create({
+    data: {
+      stepId,
+      version: 1,
+      definition: parseStep(definition),
+      ...(publishedAt ? { publishedAt, publishedById: adminId } : {}),
+    },
+  });
+  if (publishedAt) {
+    await tx.step.update({
+      where: { id: stepId },
+      data: { currentPublishedVersionId: version.id },
+    });
+  }
 }

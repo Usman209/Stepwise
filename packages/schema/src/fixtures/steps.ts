@@ -99,8 +99,11 @@ export const beginnerStep: StepDefinitionInput = {
   estimatedMinutes: 20,
   toolLevel: 'L1',
   hints: [
-    { en: 'Is the Docker daemon running? Try `docker info`.' },
-    { en: 'On Windows, Docker Desktop must finish starting before the CLI works.' },
+    { level: 1, text: { en: 'Is the Docker daemon running? Try `docker info`.' } },
+    {
+      level: 2,
+      text: { en: 'On Windows, Docker Desktop must finish starting before the CLI works.' },
+    },
   ],
   why: { en: 'Every later step builds and runs images; this proves your machine can.' },
 };
@@ -145,8 +148,23 @@ export const intermediateStep: StepDefinitionInput = {
   aiMode: 'graded_hint',
   estimatedMinutes: 120,
   toolLevel: 'L3',
-  plantedProblems: [{ en: 'The sample Dockerfile copies .env into the image.' }],
-  hints: [{ en: 'What does your host expect the app to listen on? Check its PORT variable.' }],
+  toolNotes: {
+    safetyRules: [{ en: 'Never put secrets in the image or the repository.' }],
+    noCardOption: { en: 'Use a free host that needs no card (check current terms).' },
+  },
+  plantedProblems: [
+    {
+      title: { en: 'A secret ends up in the image' },
+      symptom: { en: 'docker history shows the .env file in a layer.' },
+      realWorldContext: { en: 'Images are shared widely; secrets inside them leak.' },
+    },
+  ],
+  hints: [
+    {
+      level: 1,
+      text: { en: 'What does your host expect the app to listen on? Check its PORT variable.' },
+    },
+  ],
   solutionMarkers: ['ENV PORT=8080', 'COPY .env'],
 };
 
@@ -193,10 +211,23 @@ export const advancedStep: StepDefinitionInput = {
   rubricId: deployRubric.id,
   aiMode: 'disabled',
   timeLimitMinutes: 60,
+  assessmentKey: 'deploy-fix-outage',
   toolLevel: 'L3',
+  toolNotes: {
+    safetyRules: [{ en: 'Work only in your own account.' }],
+    noCardOption: { en: 'The provided repository runs locally with Docker.' },
+  },
   plantedProblems: [
-    { en: 'The health check path was renamed but the host still probes the old one.' },
-    { en: 'A required environment variable was removed from the CI workflow.' },
+    {
+      title: { en: 'The host probes the wrong path' },
+      symptom: { en: 'The app is up but the platform marks it unhealthy.' },
+      realWorldContext: { en: 'Renamed endpoints break health checks after deploys.' },
+    },
+    {
+      title: { en: 'CI lost a variable' },
+      symptom: { en: 'The pipeline fails at the smoke test.' },
+      realWorldContext: { en: 'Workflow edits often drop environment settings.' },
+    },
   ],
   solutionMarkers: ['healthCheckPath: /healthz'],
 };
