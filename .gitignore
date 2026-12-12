@@ -4,8 +4,12 @@ coverage/
 .env
 .env.*
 !.env.example
-src/generated/
+**/src/generated/
 uploads/
 *.log
 .DS_Store
 node_modules
+.next/
+*.tsbuildinfo
+test-results/
+playwright-report/

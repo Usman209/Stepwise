@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EnvVars, NodeEnv } from './env.validation';
+import { AppMode, shouldRunWorkers } from './app-mode';
 
 /** Typed, read-only access to configuration. Inject this instead of ConfigService. */
 @Injectable()
@@ -93,7 +94,11 @@ export class AppConfig {
   get aiMessageRetentionDays() {
     return this.get('AI_MESSAGE_RETENTION_DAYS');
   }
+  get appMode(): AppMode {
+    return this.get('APP_MODE');
+  }
+  /** Consume background jobs here? Never in api mode; always in worker mode. */
   get runWorkers() {
-    return this.get('RUN_WORKERS') === 'true';
+    return shouldRunWorkers(this.appMode, this.get('RUN_WORKERS'));
   }
 }

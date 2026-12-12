@@ -1,0 +1,16 @@
+{
+  "name": "@stepwise/worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Background job process: runs the @stepwise/api build with --mode=worker (BullMQ workers, scheduled clean-up, no HTTP).",
+  "scripts": {
+    "build": "echo \"worker uses the @stepwise/api build\"",
+    "start": "node --env-file-if-exists=../api/.env ../api/dist/main.js --mode=worker"
+  },
+  "dependencies": {
+    "@stepwise/api": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.9"
+  }
+}
