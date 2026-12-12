@@ -34,6 +34,8 @@ export interface StorageProvider {
   /** A short-lived URL for one object. Never returns credentials. */
   getSignedUrl(key: string, options: SignedUrlOptions): Promise<string>;
   headObject(key: string): Promise<ObjectHead>;
+  /** The object's bytes, or null when it does not exist. Callers must consume or destroy it. */
+  getObjectStream(key: string): Promise<Readable | null>;
   /** Idempotent: deleting a missing object succeeds. */
   deleteObject(key: string): Promise<void>;
 }

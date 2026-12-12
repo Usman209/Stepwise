@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import {
   assertValidKey,
   assertValidSignedUrlOptions,
@@ -70,6 +70,13 @@ export class FakeStorageProvider implements StorageProvider {
     return o
       ? { exists: true, sizeBytes: o.body.length, contentType: o.contentType }
       : { exists: false, sizeBytes: null, contentType: null };
+  }
+
+  async getObjectStream(key: string): Promise<Readable | null> {
+    assertValidKey(key);
+    const o = this.objects.get(key);
+    // Several chunks, like a real network stream.
+    return o ? Readable.from([o.body.subarray(0, 3), o.body.subarray(3)]) : null;
   }
 
   async deleteObject(key: string) {

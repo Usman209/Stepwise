@@ -23,6 +23,10 @@ describe('FakeStorageProvider', () => {
       contentType: 'image/png',
     });
     expect(storage.read(put.key)?.toString()).toBe('hello');
+    const chunks: Buffer[] = [];
+    for await (const c of (await storage.getObjectStream(put.key))!) chunks.push(c as Buffer);
+    expect(Buffer.concat(chunks).toString()).toBe('hello');
+    expect(await storage.getObjectStream('tenants/t1/missing.png')).toBeNull();
     await storage.deleteObject(put.key);
     await storage.deleteObject(put.key);
     expect(await storage.headObject(put.key)).toEqual({

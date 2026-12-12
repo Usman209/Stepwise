@@ -171,6 +171,19 @@ under_appeal → passed | overridden | changes_requested (teacher only; overridd
 - **Retries:** repeating the same transition returns the original decision.
 - **Errors:** `ILLEGAL_TRANSITION`, `TRANSITION_NOT_ALLOWED`, `SUBMISSION_STATE_CHANGED`, `INVALID_SNAPSHOT`, `INVALID_RUBRIC_SCORES` and `REASON_REQUIRED`.
 
+## Hand-in snapshots (Phase 7.0.7)
+
+`SnapshotBuilder` (in `apps/api/src/snapshots`) freezes what a learner hands in. Reviewers, checks and appeals read the snapshot, never live state.
+
+- **Input:** `HandInAnswers` from `@stepwise/schema` (shared with the web app). The builder checks it against the step's hand-ins and lists every problem at once, before any external call.
+- **Per hand-in type:**
+  - Multiple choice: the selected option ids, in the step's order.
+  - Written text and pasted output: normalized (Unicode NFC, `\n` line endings), then hashed with SHA-256.
+  - GitHub: commit SHA, tree SHA and push time of the step's branch. The push time comes from GitHub's push activity, not from the commit date. The repo must be public. Wrong links or branches are the learner's to fix; GitHub outages or a push not yet visible ask them to retry.
+  - Files: must be in the learner's own upload area. Each file is streamed once for its SHA-256 and size, and its kind is detected from magic bytes, never from the name. Text must be valid UTF-8 without NUL bytes.
+  - Links: recorded as `blocked`. In Phase 0 no link is fetched; the real fetcher will use the SSRF-safe client.
+- **Deterministic:** the same answers, external facts and clock always give the same snapshot, in whatever order answers or files arrive.
+
 ## Web app (apps/web)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).
