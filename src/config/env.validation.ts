@@ -44,11 +44,35 @@ export class EnvVars {
   /** Login/register attempts per client IP per minute (refresh and invite lookups get 3x). */
   @Type(() => Number) @IsInt() @Min(1) AUTH_RATE_LIMIT_PER_MIN = 10;
 
+  /** Shared with the web BFF so it can pass each browser's real IP (x-client-ip). 32+ chars. */
+  @IsOptional() @IsString() @MinLength(32) BFF_SECRET?: string;
+
+  /** Backstop requests per IP per minute across all routes. Keep high: a lab shares one NAT address. */
+  @Type(() => Number) @IsInt() @Min(10) IP_RATE_LIMIT_PER_MIN = 1200;
+
+  /** Days to keep mentor chat/hint AI messages before the retention job deletes them. */
+  @Type(() => Number) @IsInt() @Min(7) AI_MESSAGE_RETENTION_DAYS = 180;
+
   /** fake = deterministic offline provider (default, used in tests); anthropic = Claude via the official SDK. */
   @IsIn(['fake', 'anthropic']) AI_PROVIDER: 'fake' | 'anthropic' = 'fake';
   @IsString() @MinLength(3) AI_AUTHORING_MODEL = 'claude-opus-5-5';
   @IsString() @MinLength(3) AI_MENTOR_MODEL = 'claude-opus-5-5';
   @Type(() => Number) @IsInt() @Min(10_000) AI_AUTHORING_TIMEOUT_MS = 300_000;
+
+  /** Synchronous mentor calls (hints, chat): keep short, the learner is waiting. */
+  @Type(() => Number) @IsInt() @Min(2_000) AI_MENTOR_TIMEOUT_MS = 30_000;
+  /** Per-learner daily AI budget (UTC day). Authored hints never count against it. */
+  @Type(() => Number) @IsInt() @Min(0) AI_LEARNER_DAILY_TOKENS = 60_000;
+  @Type(() => Number) @IsInt() @Min(0) AI_LEARNER_DAILY_REQUESTS = 60;
+
+  /** GitHub checks: a read-only token raises the API rate limit. Optional. */
+  @IsOptional() @IsString() GITHUB_TOKEN?: string;
+  @IsUrl({ require_tld: false, protocols: ['http', 'https'] })
+  GITHUB_API_URL = 'https://api.github.com';
+  /** Comma-separated ports a URL check may connect to. */
+  @IsString() URL_CHECK_PORTS = '80,443,8080';
+  /** Tests only: let URL checks reach localhost/private addresses. Refused in production. */
+  @IsIn(['true', 'false']) URL_CHECK_ALLOW_PRIVATE: 'true' | 'false' = 'false';
 
   /** Run background job workers in this process (set false to run them in a separate worker process). */
   @IsIn(['true', 'false']) RUN_WORKERS: 'true' | 'false' = 'true';
@@ -63,6 +87,9 @@ export function validateEnv(raw: Record<string, unknown>): EnvVars {
       (e) => `${e.property}: ${Object.values(e.constraints ?? {}).join(', ')}`,
     );
     throw new Error(`Invalid environment configuration:\n  ${names.join('\n  ')}`);
+  }
+  if (env.URL_CHECK_ALLOW_PRIVATE === 'true' && env.NODE_ENV === NodeEnv.production) {
+    throw new Error('URL_CHECK_ALLOW_PRIVATE must not be enabled in production');
   }
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ');

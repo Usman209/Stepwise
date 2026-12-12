@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app-provider";
-import { Badge, ErrorBox, Loading, useLoad } from "@/components/ui";
+import { Badge, ErrorBox, Loading, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { pick } from "@/lib/i18n";
-import type { OutlineTrack, StaffTrack } from "@/lib/types";
+import type { EnrollmentSummary, OutlineTrack, StaffTrack } from "@/lib/types";
 
 /** Learner-facing outline. Staff get the full view from the API; they can open it in Studio. */
 export function TrackOutline({ trackId }: { trackId: string }) {
-  const { t, locale } = useApp();
+  const { t, locale, me } = useApp();
+  const router = useRouter();
+  const enroll = useAction();
   const { data, error } = useLoad(
     (signal) => api<OutlineTrack | StaffTrack>(`/tracks/${encodeURIComponent(trackId)}`, { signal }),
     [trackId],
@@ -32,7 +35,26 @@ export function TrackOutline({ trackId }: { trackId: string }) {
           </Link>
         )}
       </div>
-      <p className="alert info">{t("enroll_soon")}</p>
+      <ErrorBox error={enroll.error} />
+      {me === null ? (
+        <Link className="button" href={`/login?next=${encodeURIComponent(`/tracks/${trackId}`)}`}>
+          {t("enroll")}
+        </Link>
+      ) : (
+        (data.view === "outline" || data.status === "published") && (
+          <button
+            disabled={enroll.busy || !me}
+            onClick={() =>
+              void enroll.run(async () => {
+                const e = await api<EnrollmentSummary>(`/tracks/${data.id}/enroll`, { method: "POST" });
+                router.push(`/learn/${e.id}`);
+              })
+            }
+          >
+            {t("enroll")}
+          </button>
+        )
+      )}
       <h2>{t("projects")}</h2>
       {data.projects.map((p, i) => (
         <div key={p.id} className="card">

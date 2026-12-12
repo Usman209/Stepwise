@@ -6,6 +6,7 @@ import {
   clearSession,
   jsonError,
   sameOrigin,
+  upstreamHeaders,
 } from "@/lib/server/session";
 
 /** Ends this session (or every session with ?all=1) and clears the cookies either way. */
@@ -18,13 +19,13 @@ export async function POST(req: NextRequest) {
     if (all && access) {
       await fetch(`${API_URL}/api/v1/auth/logout-all`, {
         method: "POST",
-        headers: { authorization: `Bearer ${access}` },
+        headers: upstreamHeaders(req, { authorization: `Bearer ${access}` }),
         cache: "no-store",
       });
     } else if (refresh) {
       await fetch(`${API_URL}/api/v1/auth/logout`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: upstreamHeaders(req, { "content-type": "application/json" }),
         body: JSON.stringify({ refreshToken: refresh }),
         cache: "no-store",
       });

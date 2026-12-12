@@ -6,6 +6,7 @@ import {
   ToolLevel,
   TrackStatus,
 } from '../generated/prisma/client';
+import { containsMarker } from '../ai-mentor/guardrails';
 import { validateCheckConfig } from '../checks/check-configs';
 import type { LText } from '../common/i18n/ltext';
 
@@ -98,6 +99,8 @@ export interface StepForReview {
   checkConfig: unknown;
   aiGenerated: boolean;
   humanReviewedAt: Date | null;
+  /** Teacher-only answer strings; must never appear in text learners see. */
+  solutionMarkers?: string[];
 }
 
 export interface TrackForReview {
@@ -119,7 +122,8 @@ export type ReadinessCode =
   | 'L3_NEEDS_SAFETY_RULES'
   | 'L4_NEEDS_ALTERNATIVE'
   | 'AI_STEP_NOT_REVIEWED'
-  | 'MISSING_TRANSLATION';
+  | 'MISSING_TRANSLATION'
+  | 'SOLUTION_VISIBLE';
 
 export interface ReadinessIssue {
   code: ReadinessCode;
@@ -181,6 +185,23 @@ export function readinessIssues(track: TrackForReview): ReadinessIssue[] {
       }
 
       if (s.aiGenerated && !s.humanReviewedAt) at('AI_STEP_NOT_REVIEWED', 'humanReviewedAt');
+
+      // A hint or task that contains the answer defeats "try first" (same matcher as the mentor guard).
+      if (s.solutionMarkers?.length) {
+        const visible: [string, LText | undefined][] = [
+          ['title', s.title],
+          ['task', s.task],
+          ...s.hints.map((h, hi): [string, LText] => [`hints.${hi}.text`, h.text]),
+          ...s.plantedProblems.flatMap((pr, ri): [string, LText][] => [
+            [`plantedProblems.${ri}.title`, pr.title],
+            [`plantedProblems.${ri}.symptom`, pr.symptom],
+          ]),
+        ];
+        for (const [field, text] of visible) {
+          const all = [text?.en, text?.ur].filter(Boolean).join('\n');
+          if (all && containsMarker(all, s.solutionMarkers)) at('SOLUTION_VISIBLE', field);
+        }
+      }
 
       needText(s.title, `${sp}.title`, s.id);
       needText(s.task, `${sp}.task`, s.id);

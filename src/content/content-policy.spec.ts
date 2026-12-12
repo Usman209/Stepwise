@@ -161,3 +161,40 @@ describe('readiness', () => {
     expect(codes(track([]))).toEqual(['PROJECT_EMPTY']);
   });
 });
+
+describe('readinessIssues: answers in learner-visible text', () => {
+  it('flags a hint that contains a solution marker, however it is formatted', () => {
+    const step = {
+      id: 's1',
+      title: { en: 'Fix the port' },
+      task: { en: 'Make the app reachable' },
+      why: { en: 'Ports matter' },
+      plantedProblems: [],
+      hints: [
+        { level: 1, text: { en: 'Read the error' } },
+        { level: 2, text: { en: 'Just add Expose-3000 to the Dockerfile' } },
+      ],
+      maxHints: 2,
+      toolLevel: 'L1' as const,
+      toolNotes: {},
+      aiMode: null,
+      checkType: 'evidence' as const,
+      checkConfig: { reviewer: 'teacher', prompt: { en: 'Explain' }, rubric: [{ en: 'Clear' }] },
+      aiGenerated: false,
+      humanReviewedAt: null,
+      solutionMarkers: ['EXPOSE 3000'],
+    };
+    const issues = readinessIssues({
+      title: { en: 'T' },
+      summary: { en: 'S' },
+      languages: ['en'],
+      defaultAiMode: 'hints_only',
+      projects: [{ id: 'p', title: { en: 'P' }, goal: { en: 'G' }, steps: [step] }],
+    });
+    expect(issues).toContainEqual({
+      code: 'SOLUTION_VISIBLE',
+      path: 'projects.0.steps.0.hints.1.text',
+      stepId: 's1',
+    });
+  });
+});

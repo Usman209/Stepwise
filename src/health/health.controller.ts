@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @ApiTags('ops')
 @Controller('health')
-@SkipThrottle()
+@SkipThrottle({ default: true, ip: true })
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 

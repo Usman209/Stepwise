@@ -63,6 +63,106 @@ export const MESSAGES = {
     en: 'The AI service is not available right now. Please try again later.',
     ur: 'اے آئی سروس ابھی دستیاب نہیں۔ بعد میں کوشش کریں۔',
   },
+  STEP_LOCKED: {
+    en: 'Finish the previous step first.',
+    ur: 'پہلے پچھلا قدم مکمل کریں۔',
+  },
+  STEP_ALREADY_PASSED: {
+    en: 'You have already passed this step.',
+    ur: 'آپ یہ قدم پہلے ہی پاس کر چکے ہیں۔',
+  },
+  ATTEMPT_REQUIRED: {
+    en: 'Try it yourself first: log what you did, then run the check.',
+    ur: 'پہلے خود کوشش کریں: جو کیا وہ لکھیں، پھر جانچ چلائیں۔',
+  },
+  HINTS_LOCKED_TRY_FIRST: {
+    en: 'Hints unlock after your first attempt. Try it yourself first.',
+    ur: 'اشارے آپ کی پہلی کوشش کے بعد کھلتے ہیں۔ پہلے خود کوشش کریں۔',
+  },
+  HINT_LIMIT_REACHED: {
+    en: 'You have used all hints for this step.',
+    ur: 'آپ اس قدم کے تمام اشارے استعمال کر چکے ہیں۔',
+  },
+  AI_DISABLED: {
+    en: 'AI help is turned off for this step.',
+    ur: 'اس قدم کے لیے AI مدد بند ہے۔',
+  },
+  AI_MODE_NOT_ALLOWED: {
+    en: 'Open chat with the AI mentor is not enabled for this step.',
+    ur: 'اس قدم کے لیے AI مینٹر سے کھلی گفتگو فعال نہیں ہے۔',
+  },
+  AI_BUDGET_EXCEEDED: {
+    en: "You have reached today's AI limit. Try again tomorrow.",
+    ur: 'آج کی AI حد پوری ہو گئی ہے۔ کل دوبارہ کوشش کریں۔',
+  },
+  CHECK_IN_PROGRESS: {
+    en: 'A check is already running for this step.',
+    ur: 'اس قدم کی جانچ پہلے سے جاری ہے۔',
+  },
+  CHECK_TYPE_MISMATCH: {
+    en: 'This step is checked differently.',
+    ur: 'اس قدم کی جانچ کا طریقہ مختلف ہے۔',
+  },
+  TRACK_NOT_PUBLISHED: {
+    en: 'This track is not open for enrollment.',
+    ur: 'اس ٹریک میں داخلہ کھلا نہیں ہے۔',
+  },
+  ENROLLMENT_NOT_ACTIVE: {
+    en: 'This enrollment is not active.',
+    ur: 'یہ داخلہ فعال نہیں ہے۔',
+  },
+  JOIN_CODE_INVALID: {
+    en: 'This class code is invalid or has expired.',
+    ur: 'یہ کلاس کوڈ درست نہیں یا اس کی مدت ختم ہو گئی ہے۔',
+  },
+  ENROLLED_IN_OTHER_COHORT: {
+    en: 'You are already in another class for this track.',
+    ur: 'آپ اس ٹریک کی کسی اور کلاس میں پہلے سے شامل ہیں۔',
+  },
+  ASSESSMENT_NOT_OPEN: {
+    en: 'This test is not open yet.',
+    ur: 'یہ ٹیسٹ ابھی نہیں کھلا۔',
+  },
+  ASSESSMENT_ALREADY_SUBMITTED: {
+    en: 'You have already submitted this test.',
+    ur: 'آپ یہ ٹیسٹ پہلے ہی جمع کر چکے ہیں۔',
+  },
+  TIMER_REQUIRED: {
+    en: 'Start the timed test before submitting.',
+    ur: 'جمع کرنے سے پہلے وقت والا ٹیسٹ شروع کریں۔',
+  },
+  ENROLLMENT_NOT_COMPLETED: {
+    en: 'Finish every step of the track first.',
+    ur: 'پہلے ٹریک کے تمام قدم مکمل کریں۔',
+  },
+  SUBMISSION_ALREADY_REVIEWED: {
+    en: 'This submission has already been reviewed.',
+    ur: 'اس جمع شدہ کام کا جائزہ پہلے ہی ہو چکا ہے۔',
+  },
+  CANNOT_REVIEW_OWN: {
+    en: 'You cannot review your own work.',
+    ur: 'آپ اپنے کام کا جائزہ خود نہیں لے سکتے۔',
+  },
+  ATTEMPT_TOO_SHORT: {
+    en: 'Describe what you tried and what happened in a sentence or two (at least 30 characters), or paste the output you got.',
+    ur: 'آپ نے کیا کوشش کی اور کیا ہوا، ایک دو جملوں میں لکھیں (کم از کم 30 حروف)، یا جو آؤٹ پٹ ملا وہ پیسٹ کریں۔',
+  },
+  DELETE_NOT_CONFIRMED: {
+    en: 'Confirm with your password to delete your account.',
+    ur: 'اکاؤنٹ حذف کرنے کے لیے اپنے پاس ورڈ سے تصدیق کریں۔',
+  },
+  ADMIN_CANNOT_SELF_DELETE: {
+    en: 'A platform admin cannot delete their own account. Ask another admin to remove the admin role first.',
+    ur: 'پلیٹ فارم ایڈمن اپنا اکاؤنٹ حذف نہیں کر سکتا۔ پہلے کسی دوسرے ایڈمن سے ایڈمن کا کردار ہٹوائیں۔',
+  },
+  ALREADY_DECIDED: {
+    en: 'This has already been decided.',
+    ur: 'اس کا فیصلہ پہلے ہی ہو چکا ہے۔',
+  },
+  CERTIFICATE_REVOKED: {
+    en: 'This certificate has been revoked.',
+    ur: 'یہ سرٹیفکیٹ منسوخ کر دیا گیا ہے۔',
+  },
   INTERNAL: {
     en: 'Something went wrong. Please try again.',
     ur: 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',

@@ -63,6 +63,54 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
 - **AI provider:** `AI_PROVIDER=fake` (default) works offline. For Claude, set `AI_PROVIDER=anthropic` and sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`).
 - **Jobs:** with `REDIS_URL`, jobs run on BullMQ. Without it they run in-process (dev/test only, not durable).
 
+## Learner engine
+
+- **Enroll:** `POST /tracks/:id/enroll` pins you to that published revision, with one enrollment per track lineage. `GET /me/enrollments` and `GET /enrollments/:id` show progress.
+- **Step states:** `locked → available → attempted → checking → passed`. The rules live in one pure, unit-tested function, `src/learning/learning-policy.ts`.
+  - **Try first:** hints and checks unlock only after `POST …/attempts`. Attempt text is scrubbed of secrets and personal data before it is stored.
+  - **Hints:** `POST …/hints` uses one hint from the teacher's ladder, up to the step limit, inside a row lock. With a `question`, the AI mentor rephrases that hint.
+    - The mentor never sees solution markers or who the learner is.
+    - Its output is guarded against solution markers, code blocks and step-by-step answers.
+    - After two failed guards the learner gets the authored hint. Every model reply is stored for audit.
+  - **AI modes:** `no_ai` steps refuse hints, and no-AI tests are always `no_ai`. `full_ai` steps also allow `POST …/mentor/messages` (chat).
+  - **Budget:** each learner has a daily request and token budget (`AI_LEARNER_DAILY_*`).
+- **Checks:** `POST …/check`.
+  - Quiz is graded on the server; correct answers are never sent to the client.
+  - URL and GitHub checks run as background jobs; poll `GET /check-runs/:id`.
+  - URL checks are protected against SSRF: public IPs only, pinned DNS, allow-listed ports, redirects re-validated, a 5 s timeout and a 64 KB cap.
+  - A GitHub outage or rate limit is recorded as `error` and does not count against the learner.
+- **Evidence and no-AI tests:** `POST …/submissions` puts the step into `checking`. Teacher and peer reviews come in Phase 5.
+- **"Why"** is revealed only after the step is passed.
+
+## Teaching and proof
+
+- **Classes (cohorts):** teachers/inst admins create a class on a published track (platform catalog or their own institution's). Learners join with an 8-character code (`XXXX-XXXX`, case and dash ignored; only an HMAC of it is stored, shown once). Per-class AI-mode overrides per step; no-AI tests always stay no-AI.
+- **Groups:** mixed-ability groups by snake draft on pre-test scores; builder/reviewer/fixer roles rotate per project. The teacher can rename, move learners and add an external chat link (WhatsApp/Discord); there is no in-app chat.
+- **Reviews:** evidence and no-AI submissions go to the teacher queue (`GET /submissions`) or, for `reviewer: "peer"` steps, to group members (`GET /me/peer-reviews`). Approve passes the step; changes requested lets the learner try again. You can't review your own work.
+- **No-AI test steps:** the learner starts a timer (`POST …/steps/:id/timer`); the submission records the elapsed time. Late work is recorded, never used to accuse.
+- **Pre/post tests:** multiple-choice, timed, no AI, one attempt; answer keys never sent. The post-test opens `delayDays` after the track is completed. A test is locked once anyone has taken it. `GET /cohorts/:id/learning-gain` reports the average normalized gain `(post − pre) / (1 − pre)`.
+- **Dashboard:** progress matrix; "needs attention" (≥3 attempts, all hints used, ≥2 failed checks, 48 h inactive): signals, not verdicts, with no grade or cheating fields. Each evidence view is written to the audit log (`learner.evidence_viewed`).
+- **Re-teach ideas:** for steps where 2+ learners struggle, the AI (`dashboard.reteach` prompt) sees step content and counts only, with no names and no learner text. The teacher approves or dismisses.
+- **Certificates:** claimed after completion. They show first name plus last initial unless the learner consented to their full name. The public page `/certificates/:publicId` has an unguessable 12-character id; it shows the evidence summary and the learning gain (shown as "pending" until the delayed test). Institution staff can revoke one.
+- Web: `/teach` (classes, tabs per class), `/teach/reviews`, `/join`, `/reviews`, tests at `/learn/:id/test/pre|post`, public `/certificates/:publicId`.
+
+## Hardening and privacy
+
+- **Rate limits for shared networks:**
+  - Signed-in requests are limited per user. The token is verified first, so a forged one gets no bucket of its own.
+  - Sign-in and sign-up are limited per IP plus email, so a lab behind one NAT address can log in together while guessing one account's password stays limited.
+  - A generous per-IP backstop (`IP_RATE_LIMIT_PER_MIN`) still caps any single address.
+  - Web traffic reaches the API through the Next.js BFF. Set the same `BFF_SECRET` in both, and the BFF passes each browser's IP (`x-client-ip`). The API trusts that header only with the secret.
+- **Attempts:** an attempt must be at least 30 characters or include pasted output (`ATTEMPT_TOO_SHORT`), so hints can't be unlocked with throwaway text.
+- **Mentor output guard:** solution markers are matched on letters and digits only, after Unicode normalization. That catches spacing, hyphens, zero-width characters, full-width letters, reversed text and base64. Shell transcripts, indented code and bulleted or Urdu-numbered walkthroughs count too. There is an adversarial suite with 20 leaks in `guardrails.spec.ts`.
+- **Content:** a track can't go to review while a hint, task or planted problem contains one of its own solution markers (`SOLUTION_VISIBLE`).
+- **GitHub checks:** retried with backoff on 429, 5xx and network errors; a 403 means the rate limit is exhausted and is not retried. Definitive answers are cached for 20 s, so a class checking at a deadline makes fewer calls.
+- **Privacy (`/me`):**
+  - `GET /me/export` downloads all your data as JSON (no secrets).
+  - `GET /me/access-log` shows which staff opened your process evidence.
+  - `DELETE /me` needs your password, or the phrase `DELETE MY ACCOUNT` for Google-only accounts. It deletes enrollments and everything under them (progress, attempts, AI messages, submissions, tests, certificates), memberships and tokens, then anonymises the user row. Platform admins must hand over first.
+- **Retention:** runs daily in the worker, or in the single process when there's no Redis. It deletes AI messages older than `AI_MESSAGE_RETENTION_DAYS`, refresh tokens expired over 30 days ago, and expired join-code hashes.
+
 ## Web app (frontend/)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).
@@ -77,7 +125,8 @@ npm run dev                  # http://localhost:3001  (API must be running on :3
 - **Auth (backend-for-frontend):** Next route handlers under `/bff/*` call the API and keep the access and refresh tokens in httpOnly cookies, so browser JavaScript never sees them. `/bff/api/<path>` proxies to `/api/v1/<path>`. It refreshes the session when the access token expires and makes one refresh per token, so parallel tabs don't trip refresh-reuse detection. Mutating requests must come from the app's own origin.
 - **Pages:**
   - sign in and register (`?invite=`), Google callback, `/invite/[token]`, profile
-  - track catalog and outline
+  - track catalog and outline, enroll
+  - **My learning:** progress per track; the step page has the task, planted problems, safety notes, attempt log, hint ladder, the check (quiz, URL, GitHub, or evidence) with live status, "why" after passing, and mentor chat on full-AI steps
   - **Studio:** create and edit tracks, projects and steps; readiness; submit, approve and revise; AI draft with job polling; review history
   - **Institutions:** members and roles, invitations
 - **Language:** the `sw_locale` cookie sets `<html lang dir>` and is forwarded as `Accept-Language`, so API errors are localized too.
@@ -94,9 +143,11 @@ src/
   users/         /me
   institutions/  institutions, members, invitations
   content/       tracks, projects, steps, approval workflow, readiness rules
-  checks/        check configuration schemas (validators run in Phase 4)
+  checks/        check config schemas, validators (quiz, SSRF-safe URL, GitHub)
   ai/            AiProvider (Anthropic, Fake), versioned prompt registry
   ai-authoring/  AI draft jobs and output validation
+  learning/      enrollments, step progress, attempts, check runs, submissions
+  ai-mentor/     hints and chat: guardrails, budget, prompts
   jobs/          job queue (BullMQ or in-process)
   audit/         append-only audit log
   health/ metrics/

@@ -178,6 +178,8 @@ export function Header() {
     me?.isPlatformAdmin ||
     me?.institutions.some((i) => i.roles.some((r) => r !== "learner"));
   const admin = me?.isPlatformAdmin || me?.institutions.some((i) => i.roles.includes("inst_admin"));
+  const teacher =
+    me?.isPlatformAdmin || me?.institutions.some((i) => i.roles.some((r) => r === "teacher" || r === "inst_admin"));
   return (
     <header className="topbar">
       <nav>
@@ -185,6 +187,8 @@ export function Header() {
           {t("appName")}
         </Link>
         <Link href="/tracks">{t("nav_catalog")}</Link>
+        {me && <Link href="/learn">{t("nav_learning")}</Link>}
+        {teacher && <Link href="/teach">{t("nav_teach")}</Link>}
         {staff && <Link href="/studio">{t("nav_studio")}</Link>}
         {admin && <Link href="/admin">{t("nav_admin")}</Link>}
         <span className="spacer" />

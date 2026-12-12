@@ -10,6 +10,7 @@ import {
   sameOrigin,
   setSession,
   type TokenPair,
+  upstreamHeaders,
 } from "@/lib/server/session";
 
 /** Forwards /bff/api/<path> to the NestJS API at /api/v1/<path>, attaching the session token. */
@@ -27,7 +28,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
 
   const send = (token?: string) => {
-    const headers = new Headers({ "accept-language": acceptLanguage(req) });
+    const headers = upstreamHeaders(req, { "accept-language": acceptLanguage(req) });
     const ct = req.headers.get("content-type");
     if (ct) headers.set("content-type", ct);
     if (token) headers.set("authorization", `Bearer ${token}`);
@@ -40,14 +41,14 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   let refreshFailed = false;
 
   if (!access && refresh) {
-    renewed = await refreshOnce(refresh);
+    renewed = await refreshOnce(refresh, req);
     access = renewed?.accessToken;
     refreshFailed = !renewed;
   }
 
   let upstream = await send(access);
   if (upstream.status === 401 && refresh && !renewed && !refreshFailed) {
-    renewed = await refreshOnce(refresh);
+    renewed = await refreshOnce(refresh, req);
     if (renewed) upstream = await send(renewed.accessToken);
     else refreshFailed = true;
   }

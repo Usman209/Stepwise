@@ -6,6 +6,7 @@ import {
   sameOrigin,
   setSession,
   type TokenPair,
+  upstreamHeaders,
 } from "@/lib/server/session";
 
 /** Calls a NestJS auth endpoint that returns tokens + user; keeps the tokens in cookies. */
@@ -13,7 +14,7 @@ export async function startSession(req: NextRequest, apiPath: string) {
   if (!sameOrigin(req)) return jsonError(403, "FORBIDDEN_ORIGIN", "Cross-origin request blocked");
   const upstream = await fetch(`${API_URL}/api/v1/${apiPath}`, {
     method: "POST",
-    headers: { "content-type": "application/json", "accept-language": acceptLanguage(req) },
+    headers: upstreamHeaders(req, { "content-type": "application/json", "accept-language": acceptLanguage(req) }),
     body: await req.text(),
     cache: "no-store",
   }).catch(() => null);
