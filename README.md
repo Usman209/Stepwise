@@ -63,6 +63,26 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
 - **AI provider:** `AI_PROVIDER=fake` (default) works offline. For Claude, set `AI_PROVIDER=anthropic` and sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`).
 - **Jobs:** with `REDIS_URL`, jobs run on BullMQ. Without it they run in-process (dev/test only, not durable).
 
+## Web app (frontend/)
+
+Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).
+
+```bash
+cd frontend
+cp .env.example .env.local   # API_URL=http://localhost:3000
+npm install
+npm run dev                  # http://localhost:3001  (API must be running on :3000)
+```
+
+- **Auth (backend-for-frontend):** Next route handlers under `/bff/*` call the API and keep the access and refresh tokens in httpOnly cookies, so browser JavaScript never sees them. `/bff/api/<path>` proxies to `/api/v1/<path>`. It refreshes the session when the access token expires and makes one refresh per token, so parallel tabs don't trip refresh-reuse detection. Mutating requests must come from the app's own origin.
+- **Pages:**
+  - sign in and register (`?invite=`), Google callback, `/invite/[token]`, profile
+  - track catalog and outline
+  - **Studio:** create and edit tracks, projects and steps; readiness; submit, approve and revise; AI draft with job polling; review history
+  - **Institutions:** members and roles, invitations
+- **Language:** the `sw_locale` cookie sets `<html lang dir>` and is forwarded as `Accept-Language`, so API errors are localized too.
+- Scripts: `dev`, `build`, `start`, `lint`, `typecheck`.
+
 ## Layout
 
 ```
@@ -82,4 +102,5 @@ src/
   health/ metrics/
 prisma/          schema, migrations, seed (seed-data/: sample track)
 test/            e2e tests (Jest + Supertest)
+frontend/        Next.js web app (BFF auth, learner catalog, Studio, institution admin)
 ```
