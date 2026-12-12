@@ -1,0 +1,65 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { EnvVars, NodeEnv } from './env.validation';
+
+/** Typed, read-only access to configuration. Inject this instead of ConfigService. */
+@Injectable()
+export class AppConfig {
+  constructor(private readonly config: ConfigService<EnvVars, true>) {}
+
+  private get<K extends keyof EnvVars>(key: K): EnvVars[K] {
+    return this.config.get(key, { infer: true });
+  }
+
+  get isProd() {
+    return this.get('NODE_ENV') === NodeEnv.production;
+  }
+  get isTest() {
+    return this.get('NODE_ENV') === NodeEnv.test;
+  }
+  get port() {
+    return this.get('PORT');
+  }
+  get appUrl() {
+    return this.get('APP_URL');
+  }
+  get webUrl() {
+    return this.get('WEB_URL');
+  }
+  get corsOrigins(): string[] {
+    return this.get('CORS_ORIGINS')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  get logLevel() {
+    return this.get('LOG_LEVEL');
+  }
+  get databaseUrl() {
+    return this.get('DATABASE_URL');
+  }
+  get redisUrl() {
+    return this.get('REDIS_URL') || undefined;
+  }
+  get jwt() {
+    return {
+      accessSecret: this.get('JWT_ACCESS_SECRET'),
+      refreshSecret: this.get('JWT_REFRESH_SECRET'),
+      accessTtlSec: this.get('JWT_ACCESS_TTL'),
+      refreshTtlSec: this.get('JWT_REFRESH_TTL'),
+    };
+  }
+  get google() {
+    const clientId = this.get('GOOGLE_CLIENT_ID');
+    const clientSecret = this.get('GOOGLE_CLIENT_SECRET');
+    return {
+      enabled: Boolean(clientId && clientSecret),
+      clientId: clientId ?? '',
+      clientSecret: clientSecret ?? '',
+      callbackUrl: this.get('GOOGLE_CALLBACK_URL') ?? `${this.appUrl}/api/v1/auth/google/callback`,
+    };
+  }
+  get metricsToken() {
+    return this.get('METRICS_TOKEN');
+  }
+}

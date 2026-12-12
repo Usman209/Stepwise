@@ -1,0 +1,19 @@
+{
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
+  "rootDir": "..",
+  "testRegex": "test/.*\\.e2e-spec\\.ts$",
+  "transform": {
+    "^.+\\.ts$": "ts-jest"
+  },
+  "testEnvironment": "node",
+  "setupFiles": [
+    "reflect-metadata",
+    "<rootDir>/test/setup-env.ts"
+  ],
+  "testTimeout": 30000,
+  "globalSetup": "<rootDir>/test/global-setup.ts"
+}

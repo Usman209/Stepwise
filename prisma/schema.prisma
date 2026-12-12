@@ -1,0 +1,163 @@
+// Phase 2 (foundation) tables. Later phases add their own models through new migrations.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Locale {
+  en
+  ur
+}
+
+enum InstitutionRole {
+  learner
+  teacher
+  author
+  inst_admin
+}
+
+enum OAuthProvider {
+  google
+}
+
+model User {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  email           String    @unique // stored lower-cased
+  passwordHash    String?   // null for Google-only accounts
+  displayName     String    @db.VarChar(80)
+  locale          Locale    @default(en)
+  isPlatformAdmin Boolean   @default(false)
+  certNameConsent Boolean   @default(false)
+  lastLoginAt     DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  memberships        Membership[]
+  refreshTokens      RefreshToken[]
+  oauthAccounts      OAuthAccount[]
+  invitationsCreated Invitation[]   @relation("InvitationCreatedBy")
+  auditLogs          AuditLog[]
+
+  @@map("users")
+}
+
+model OAuthAccount {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  userId            String        @db.Uuid
+  provider          OAuthProvider
+  providerAccountId String
+  createdAt         DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+/// Refresh tokens are rotated on every use. A reused (already rotated) token revokes its whole family.
+model RefreshToken {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @db.Uuid
+  familyId   String    @db.Uuid
+  tokenHash  String    @unique // sha256 of the opaque token
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?   @db.Uuid
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model Institution {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String   @db.VarChar(160)
+  slug      String   @unique @db.VarChar(80)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+  invitations Invitation[]
+
+  @@map("institutions")
+}
+
+model Membership {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  userId        String          @db.Uuid
+  institutionId String          @db.Uuid
+  role          InstitutionRole
+  createdAt     DateTime        @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  // A user can hold several roles in one institution (e.g. teacher + author).
+  @@unique([userId, institutionId, role])
+  @@index([institutionId, role])
+  @@map("memberships")
+}
+
+/// Email invite (email set, maxUses 1) or shareable link (email null, maxUses N).
+model Invitation {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  institutionId String          @db.Uuid
+  role          InstitutionRole
+  email         String?
+  tokenHash     String          @unique
+  maxUses       Int             @default(1)
+  uses          Int             @default(0)
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdById   String          @db.Uuid
+  createdAt     DateTime        @default(now())
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  createdBy   User        @relation("InvitationCreatedBy", fields: [createdById], references: [id])
+
+  @@index([institutionId])
+  @@map("invitations")
+}
+
+/// Append-only. Records sensitive actions such as staff viewing learner data or role changes.
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  actorId     String?  @db.Uuid
+  action      String   @db.VarChar(80)
+  subjectType String   @db.VarChar(40)
+  subjectId   String?  @db.Uuid
+  meta        Json?
+  requestId   String?  @db.VarChar(64)
+  createdAt   DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([subjectType, subjectId])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
+
+/// Short-lived, single-use code handed to the web app after Google login.
+/// The web app exchanges it for tokens, so tokens never appear in a redirect URL.
+model LoginCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("login_codes")
+}

@@ -1,0 +1,60 @@
+# Full local stack: api + postgres + redis + mailpit.
+#   cp .env.example .env   (set secrets)   then:   docker compose up --build
+# Postgres and Redis are not published to the host, so they don't clash with local installs.
+name: stepwise
+
+x-app-env: &app-env
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgresql://stepwise:${POSTGRES_PASSWORD:-stepwise}@postgres:5432/stepwise?schema=public
+    REDIS_URL: redis://redis:6379
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: stepwise
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stepwise}
+      POSTGRES_DB: stepwise
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stepwise -d stepwise"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025" # web UI for dev emails
+
+  migrate:
+    <<: *app-env
+    build: { context: ., target: migrate }
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *app-env
+    build: { context: ., target: runtime }
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
