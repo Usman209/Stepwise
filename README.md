@@ -149,6 +149,28 @@ Run them in `apps/api`, or from the root with `pnpm --filter @stepwise/api run <
 - **Reversible migrations:** from this migration on, each one ships a `down.sql`. `test/migrations.e2e-spec.ts` applies, reverts and re-applies them in a scratch database.
 - **Production:** the API should log in as `stepwise_app` (`ALTER ROLE stepwise_app LOGIN PASSWORD ...`), keeping the owner login for migrations only. Then no query can switch back to the owner role.
 
+## Submission lifecycle (Phase 7.0.5)
+
+`SubmissionService` (in `apps/api/src/submissions`) is the only code that changes a submission's state:
+
+```
+in_progress → submitted → evaluating → passed | changes_requested | failed_checks
+changes_requested | failed_checks → submitted        (new attempt, by the learner)
+changes_requested | failed_checks → under_appeal     (learner appeals)
+passed → under_appeal                                (teacher disputes a pass)
+under_appeal → passed | overridden | changes_requested (teacher only; overridden is final)
+```
+
+- **Who decides:**
+  - The learner hands in and appeals.
+  - The system starts checking and records failed checks. It passes a step only when the pass rule is `automatic`.
+  - A teacher can always decide.
+  - Peers decide only on peer-reviewed steps without a teacher.
+  - AI passes only practice steps with `ai_auto`, and only when the institution allows it.
+- **Each transition** writes a `decisions` row and an audit entry with before and after states. Handing in adds an attempt.
+- **Retries:** repeating the same transition returns the original decision.
+- **Errors:** `ILLEGAL_TRANSITION`, `TRANSITION_NOT_ALLOWED`, `SUBMISSION_STATE_CHANGED`, `INVALID_SNAPSHOT`, `INVALID_RUBRIC_SCORES` and `REASON_REQUIRED`.
+
 ## Web app (apps/web)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).

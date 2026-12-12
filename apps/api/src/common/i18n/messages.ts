@@ -17,6 +17,27 @@ export const MESSAGES = {
     ur: 'آپ کو یہ کرنے کی اجازت نہیں ہے۔',
   },
   NOT_FOUND: { en: 'Not found.', ur: 'نہیں ملا۔' },
+  ILLEGAL_TRANSITION: {
+    en: 'This submission cannot move to that state.',
+    ur: 'یہ جمع شدہ کام اس حالت میں نہیں جا سکتا۔',
+  },
+  TRANSITION_NOT_ALLOWED: {
+    en: 'You cannot make this decision on this step.',
+    ur: 'آپ اس مرحلے پر یہ فیصلہ نہیں کر سکتے۔',
+  },
+  SUBMISSION_STATE_CHANGED: {
+    en: 'This submission changed meanwhile. Reload and try again.',
+    ur: 'اس دوران یہ جمع شدہ کام بدل گیا۔ صفحہ دوبارہ لوڈ کر کے کوشش کریں۔',
+  },
+  INVALID_SNAPSHOT: {
+    en: 'What was handed in does not match the step.',
+    ur: 'جمع کرایا گیا کام اس مرحلے سے مطابقت نہیں رکھتا۔',
+  },
+  INVALID_RUBRIC_SCORES: {
+    en: 'The rubric scores are not valid for this rubric.',
+    ur: 'یہ نمبر اس روبرک کے مطابق درست نہیں ہیں۔',
+  },
+  REASON_REQUIRED: { en: 'Please give a reason.', ur: 'براہِ کرم وجہ لکھیں۔' },
   CONFLICT: { en: 'This already exists.', ur: 'یہ پہلے سے موجود ہے۔' },
   EMAIL_TAKEN: {
     en: 'An account with this email already exists.',
