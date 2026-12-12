@@ -92,7 +92,7 @@ export const MESSAGES = {
     ur: 'اس قدم کے لیے AI مینٹر سے کھلی گفتگو فعال نہیں ہے۔',
   },
   AI_BUDGET_EXCEEDED: {
-    en: 'You have reached today\'s AI limit. Try again tomorrow.',
+    en: "You have reached today's AI limit. Try again tomorrow.",
     ur: 'آج کی AI حد پوری ہو گئی ہے۔ کل دوبارہ کوشش کریں۔',
   },
   CHECK_IN_PROGRESS: {
@@ -110,6 +110,46 @@ export const MESSAGES = {
   ENROLLMENT_NOT_ACTIVE: {
     en: 'This enrollment is not active.',
     ur: 'یہ داخلہ فعال نہیں ہے۔',
+  },
+  JOIN_CODE_INVALID: {
+    en: 'This class code is invalid or has expired.',
+    ur: 'یہ کلاس کوڈ درست نہیں یا اس کی مدت ختم ہو گئی ہے۔',
+  },
+  ENROLLED_IN_OTHER_COHORT: {
+    en: 'You are already in another class for this track.',
+    ur: 'آپ اس ٹریک کی کسی اور کلاس میں پہلے سے شامل ہیں۔',
+  },
+  ASSESSMENT_NOT_OPEN: {
+    en: 'This test is not open yet.',
+    ur: 'یہ ٹیسٹ ابھی نہیں کھلا۔',
+  },
+  ASSESSMENT_ALREADY_SUBMITTED: {
+    en: 'You have already submitted this test.',
+    ur: 'آپ یہ ٹیسٹ پہلے ہی جمع کر چکے ہیں۔',
+  },
+  TIMER_REQUIRED: {
+    en: 'Start the timed test before submitting.',
+    ur: 'جمع کرنے سے پہلے وقت والا ٹیسٹ شروع کریں۔',
+  },
+  ENROLLMENT_NOT_COMPLETED: {
+    en: 'Finish every step of the track first.',
+    ur: 'پہلے ٹریک کے تمام قدم مکمل کریں۔',
+  },
+  SUBMISSION_ALREADY_REVIEWED: {
+    en: 'This submission has already been reviewed.',
+    ur: 'اس جمع شدہ کام کا جائزہ پہلے ہی ہو چکا ہے۔',
+  },
+  CANNOT_REVIEW_OWN: {
+    en: 'You cannot review your own work.',
+    ur: 'آپ اپنے کام کا جائزہ خود نہیں لے سکتے۔',
+  },
+  ALREADY_DECIDED: {
+    en: 'This has already been decided.',
+    ur: 'اس کا فیصلہ پہلے ہی ہو چکا ہے۔',
+  },
+  CERTIFICATE_REVOKED: {
+    en: 'This certificate has been revoked.',
+    ur: 'یہ سرٹیفکیٹ منسوخ کر دیا گیا ہے۔',
   },
   INTERNAL: {
     en: 'Something went wrong. Please try again.',

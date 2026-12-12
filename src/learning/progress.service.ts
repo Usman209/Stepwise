@@ -14,7 +14,13 @@ export interface AuthoredHint {
 /** Everything the learner engine needs about one step for one learner, loaded with the progress row locked. */
 export interface StepContext {
   progress: StepProgress;
-  enrollment: { id: string; userId: string; status: string; trackId: string };
+  enrollment: {
+    id: string;
+    userId: string;
+    status: string;
+    trackId: string;
+    cohortId: string | null;
+  };
   step: {
     id: string;
     title: LText;
@@ -44,7 +50,7 @@ export class ProgressService {
   ) {
     const e = await db.enrollment.findUnique({
       where: { id: enrollmentId },
-      select: { id: true, userId: true, status: true, trackId: true },
+      select: { id: true, userId: true, status: true, trackId: true, cohortId: true },
     });
     if (!e || e.userId !== user.id) throw AppException.notFound();
     return e;
@@ -95,6 +101,14 @@ export class ProgressService {
         step: { include: { project: { select: { track: { select: { defaultAiMode: true } } } } } },
       },
     });
+    const cohort = enrollment.cohortId
+      ? await db.cohort.findUnique({
+          where: { id: enrollment.cohortId },
+          select: { aiModeOverrides: true },
+        })
+      : null;
+    const override =
+      (cohort?.aiModeOverrides as Record<string, AiMode> | undefined)?.[progress.stepId] ?? null;
     const user = await db.user.findUniqueOrThrow({
       where: { id: userId },
       select: { locale: true },
@@ -119,7 +133,7 @@ export class ProgressService {
         checkConfig: s.checkConfig,
         solutionMarkers: s.solutionMarkers,
       },
-      mode: effectiveAiMode(s.checkType, s.aiMode, s.project.track.defaultAiMode),
+      mode: effectiveAiMode(s.checkType, s.aiMode, s.project.track.defaultAiMode, override),
       hintLimit: hintLimit(s.checkType, s.maxHints, hints.length),
       locale: user.locale,
     };

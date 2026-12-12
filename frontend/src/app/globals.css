@@ -122,3 +122,18 @@ details > summary { cursor: pointer; font-weight: 600; padding: 0.25rem 0; }
 .prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .option { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0; }
 .option input { width: auto; min-height: auto; }
+
+/* Phase 5: teaching and proof */
+.tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+.matrix th, .matrix td { text-align: center; padding: 0.35rem; }
+.matrix th[scope="row"] { text-align: start; white-space: nowrap; }
+.small-text { font-size: 0.8rem; }
+.join-code { font-size: 1.4rem; letter-spacing: 0.15em; font-weight: 700; }
+.timer { font-size: 1.2rem; font-weight: 600; }
+.timer.late { color: var(--danger); }
+blockquote { margin: 0.75rem 0; padding: 0.5rem 0.75rem; border-inline-start: 3px solid var(--line); background: var(--bg); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+.stats dt { color: var(--muted); font-size: 0.85rem; }
+.stats dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
+.certificate { max-width: 640px; margin: 1rem auto; text-align: center; }
+.certificate.revoked h1, .certificate.revoked h2 { text-decoration: line-through; }

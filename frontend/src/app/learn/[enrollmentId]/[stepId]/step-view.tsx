@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/app-provider";
+import { formatLeft, useTimeLeft } from "@/components/countdown";
 import { Badge, ErrorBox, Field, Loading, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { pick } from "@/lib/i18n";
@@ -430,11 +431,11 @@ function EvidenceForm({
           </ul>
         </>
       ) : (
-        <p>{t("time_limit", { n: check.timeLimitMinutes })}</p>
+        <Timer base={base} minutes={check.timeLimitMinutes} startedAt={view.progress.timedStartedAt ?? null} onStart={onDone} />
       )}
       {view.submission?.status === "pending" ? (
         <p className="alert info">{t("submission_pending")}</p>
-      ) : (
+      ) : !("prompt" in check) && !view.progress.timedStartedAt ? null : (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -545,5 +546,47 @@ function MentorChat({ base }: { base: string }) {
         <button disabled={action.busy}>{action.busy ? "…" : t("send")}</button>
       </form>
     </div>
+  );
+}
+
+/** No-AI test: the learner starts the clock; the API records when, and the submission's elapsed time. */
+function Timer({
+  base,
+  minutes,
+  startedAt,
+  onStart,
+}: {
+  base: string;
+  minutes: number;
+  startedAt: string | null;
+  onStart: () => void;
+}) {
+  const { t } = useApp();
+  const action = useAction();
+  const deadline = startedAt ? new Date(new Date(startedAt).getTime() + minutes * 60_000).toISOString() : null;
+  const left = useTimeLeft(deadline);
+  if (!startedAt)
+    return (
+      <div className="alert info">
+        <p>{t("timer_intro", { n: minutes })}</p>
+        <ErrorBox error={action.error} />
+        <button
+          type="button"
+          disabled={action.busy}
+          onClick={() =>
+            void action.run(async () => {
+              await api(`${base}/timer`, { method: "POST" });
+              onStart();
+            })
+          }
+        >
+          {t("timer_start")}
+        </button>
+      </div>
+    );
+  return (
+    <p className={`timer ${left === 0 ? "late" : ""}`} aria-live="polite">
+      {left === 0 ? t("time_up") : t("time_left", { time: formatLeft(left ?? 0) })}
+    </p>
   );
 }

@@ -82,6 +82,18 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
 - **Evidence and no-AI tests:** `POST …/submissions` puts the step into `checking`. Teacher and peer reviews come in Phase 5.
 - **"Why"** is revealed only after the step is passed.
 
+## Teaching and proof
+
+- **Classes (cohorts):** teachers/inst admins create a class on a published track (platform catalog or their own institution's). Learners join with an 8-character code (`XXXX-XXXX`, case and dash ignored; only an HMAC of it is stored, shown once). Per-class AI-mode overrides per step; no-AI tests always stay no-AI.
+- **Groups:** mixed-ability groups by snake draft on pre-test scores; builder/reviewer/fixer roles rotate per project. The teacher can rename, move learners and add an external chat link (WhatsApp/Discord); there is no in-app chat.
+- **Reviews:** evidence and no-AI submissions go to the teacher queue (`GET /submissions`) or, for `reviewer: "peer"` steps, to group members (`GET /me/peer-reviews`). Approve passes the step; changes requested lets the learner try again. You can't review your own work.
+- **No-AI test steps:** the learner starts a timer (`POST …/steps/:id/timer`); the submission records the elapsed time. Late work is recorded, never used to accuse.
+- **Pre/post tests:** multiple-choice, timed, no AI, one attempt; answer keys never sent. The post-test opens `delayDays` after the track is completed. A test is locked once anyone has taken it. `GET /cohorts/:id/learning-gain` reports the average normalized gain `(post − pre) / (1 − pre)`.
+- **Dashboard:** progress matrix; "needs attention" (≥3 attempts, all hints used, ≥2 failed checks, 48 h inactive): signals, not verdicts, with no grade or cheating fields. Each evidence view is written to the audit log (`learner.evidence_viewed`).
+- **Re-teach ideas:** for steps where 2+ learners struggle, the AI (`dashboard.reteach` prompt) sees step content and counts only, with no names and no learner text. The teacher approves or dismisses.
+- **Certificates:** claimed after completion. They show first name plus last initial unless the learner consented to their full name. The public page `/certificates/:publicId` has an unguessable 12-character id; it shows the evidence summary and the learning gain (shown as "pending" until the delayed test). Institution staff can revoke one.
+- Web: `/teach` (classes, tabs per class), `/teach/reviews`, `/join`, `/reviews`, tests at `/learn/:id/test/pre|post`, public `/certificates/:publicId`.
+
 ## Web app (frontend/)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).

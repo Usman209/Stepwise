@@ -86,4 +86,7 @@ const DEFAULT_RESPONDERS: Record<string, Responder> = {
   'mentor.chat': () => ({
     reply: 'Let us look at the error together. What does the first line say?',
   }),
+  'dashboard.reteach': (req) => ({
+    suggestion: `Likely misconception: reading the error top-down. Demo reading a stack trace for ${Number(req.meta?.learners ?? 0)} learners, then ask: which line is ours?`,
+  }),
 };

@@ -197,6 +197,8 @@ export interface EnrollmentSummary {
 }
 
 export interface EnrollmentDetail extends EnrollmentSummary {
+  cohort: { id: string; name: string } | null;
+  group: LearnerGroup | null;
   projects: {
     id: string;
     title: LText;
@@ -272,6 +274,7 @@ export interface LearnerStepView {
     hintLimit: number;
     failedChecks: number;
     passedAt: string | null;
+    timedStartedAt?: string | null;
   };
   hints: { id: string; level: number; shown: string; source: "authored" | "ai"; learnerQuestion: string | null; createdAt: string }[];
   attempts: { id: string; description: string; artifacts: { output?: string }; createdAt: string }[];
@@ -284,4 +287,204 @@ export interface ChatMessage {
   role: "learner" | "mentor" | "system_refusal";
   content: string;
   createdAt: string;
+}
+
+// ───────────── Teaching and proof (Phase 5) ─────────────
+
+export interface CohortListItem {
+  id: string;
+  name: string;
+  startDate: string | null;
+  archivedAt: string | null;
+  track: { id: string; title: LText; revision: number };
+  learners: number;
+  groups: number;
+}
+
+export interface CohortDetail {
+  id: string;
+  institutionId: string;
+  name: string;
+  startDate: string | null;
+  groupSizeMin: number;
+  groupSizeMax: number;
+  joinCodeExpiresAt: string | null;
+  joinCodeActive: boolean;
+  aiModeOverrides: Record<string, AiMode>;
+  learners: number;
+  track: {
+    id: string;
+    lineageId: string;
+    revision: number;
+    title: LText;
+    defaultAiMode: AiMode;
+    projects: { id: string; title: LText; steps: { id: string; title: LText; aiMode: AiMode | null; checkType: CheckType }[] }[];
+  };
+}
+
+export type GroupRole = "builder" | "reviewer" | "fixer";
+
+export interface CohortGroup {
+  id: string;
+  name: string;
+  externalChatUrl: string | null;
+  members: { enrollmentId: string; user: { id: string; displayName: string } }[];
+  roles: { projectId: string; enrollmentId: string; role: GroupRole }[];
+}
+
+export interface ProgressMatrix {
+  steps: { sequence: number; id: string; title: LText; checkType: CheckType }[];
+  learners: {
+    enrollmentId: string;
+    displayName: string;
+    status: EnrollmentSummary["status"];
+    completedAt: string | null;
+    group: { id: string; name: string } | null;
+    passed: number;
+    states: StepState[];
+  }[];
+}
+
+export type StuckReason = "many_attempts" | "hints_exhausted" | "failed_checks" | "inactive";
+
+export interface StuckItem {
+  enrollmentId: string;
+  displayName: string;
+  step: { id: string; title: LText; sequence: number };
+  reasons: StuckReason[];
+  attempts: number;
+  hintsUsed: number;
+  failedChecks: number;
+  lastActivityAt: string | null;
+}
+
+export interface ReviewItem {
+  id: string;
+  body: string;
+  url: string | null;
+  status: "pending" | "approved" | "changes_requested";
+  elapsedSec: number | null;
+  createdAt: string;
+  learner: { displayName: string; enrollmentId: string };
+  cohort: { id: string; name: string } | null;
+  track: { title: LText };
+  step: { id: string; title: LText; checkType: CheckType; prompt?: LText; rubric?: LText[]; timeLimitMinutes?: number };
+  process: { attempts: number; hintsUsed: number };
+  reviews: {
+    id: string;
+    reviewerType: "teacher" | "peer";
+    decision: "approved" | "changes_requested";
+    feedback: string;
+    createdAt: string;
+    reviewer: { displayName: string };
+  }[];
+}
+
+export interface LearningGain {
+  learners: number;
+  withPre: number;
+  withBoth: number;
+  avgPre: number | null;
+  avgPost: number | null;
+  avgNormalizedGain: number | null;
+  lateSubmissions: number;
+}
+
+export interface ReteachSuggestion {
+  id: string;
+  stepId: string;
+  stepTitle: LText | null;
+  learnerCount: number;
+  suggestion: string;
+  status: "proposed" | "approved" | "dismissed";
+  createdAt: string;
+}
+
+export type AssessmentKind = "pre" | "post";
+
+export interface LearnerAssessment {
+  kind: AssessmentKind;
+  title: LText;
+  timeLimitMin: number;
+  status: "open" | "locked" | "in_progress" | "submitted";
+  opensAt: string | null;
+  attempt: { startedAt: string; deadlineAt: string; submittedAt: string | null; score: number | null } | null;
+}
+
+export interface AssessmentSession {
+  kind: AssessmentKind;
+  title: LText;
+  timeLimitMin: number;
+  startedAt: string;
+  deadlineAt: string;
+  questions: { prompt: LText; options: LText[] }[];
+}
+
+export interface StaffAssessment {
+  id: string;
+  kind: AssessmentKind;
+  title: LText;
+  questions: { prompt: LText; options: LText[]; correct: number[] }[];
+  timeLimitMin: number;
+  delayDays: number;
+}
+
+export interface Certificate {
+  id: string;
+  publicId: string;
+  displayName: string;
+  issuedAt: string;
+  valid: boolean;
+  revokedAt: string | null;
+  revokedReason: string | null;
+  snapshot: {
+    track: { title: LText; revision: number; subject: string; level: TrackLevel };
+    issuer: string;
+    cohort: string | null;
+    enrolledAt: string;
+    completedAt: string;
+    evidence: { stepsPassed: number; stepsTotal: number; byCheckType: Record<string, number>; reviewedSubmissions: number };
+  };
+  learningGain: { status: "pending" | "measured"; pre: number | null; post: number | null; normalizedGain: number | null };
+}
+
+export interface LearnerGroup {
+  id: string;
+  name: string;
+  externalChatUrl: string | null;
+  members: { displayName: string; me: boolean }[];
+  myRoles: { projectId: string; role: GroupRole }[];
+}
+
+/** Process evidence for one learner, as staff see it. */
+export interface LearnerEvidence {
+  id: string;
+  status: EnrollmentSummary["status"];
+  createdAt: string;
+  completedAt: string | null;
+  user: { displayName: string };
+  steps: {
+    sequence: number;
+    state: StepState;
+    attemptCount: number;
+    hintsUsed: number;
+    failedChecks: number;
+    passedAt: string | null;
+    timedStartedAt: string | null;
+    step: { id: string; title: LText; checkType: CheckType };
+    attempts: { description: string; artifacts: { output?: string }; createdAt: string }[];
+    hints: { level: number; learnerQuestion: string | null; source: string; createdAt: string }[];
+    aiMessages: { role: string; content: string; guardTriggered: boolean; createdAt: string }[];
+    checkRuns: { status: string; result: Record<string, unknown> | null; createdAt: string }[];
+    submissions: {
+      id: string;
+      body: string;
+      url: string | null;
+      status: string;
+      elapsedSec: number | null;
+      createdAt: string;
+      reviews: { reviewerType: string; decision: string; feedback: string; createdAt: string }[];
+    }[];
+  }[];
+  assessments: { score: number | null; late: boolean; submittedAt: string | null; assessment: { kind: AssessmentKind } }[];
 }

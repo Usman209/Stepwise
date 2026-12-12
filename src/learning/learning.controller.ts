@@ -94,6 +94,17 @@ export class LearningController {
     return this.checks.getRun(runId, user);
   }
 
+  @Post('enrollments/:enrollmentId/steps/:stepId/timer')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Start the timed window of a no-AI test (idempotent)' })
+  timer(
+    @Uuid('enrollmentId') id: string,
+    @Uuid('stepId') stepId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.learning.startTimer(id, stepId, user);
+  }
+
   @Post('enrollments/:enrollmentId/steps/:stepId/submissions')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({ summary: 'Submit evidence for review (evidence and no-AI test steps)' })

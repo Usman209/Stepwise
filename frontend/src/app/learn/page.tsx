@@ -16,6 +16,14 @@ export default function MyLearningPage() {
   return (
     <section>
       <h1>{t("my_learning")}</h1>
+      <p className="row">
+        <Link className="button small secondary" href="/join">
+          {t("join_class")}
+        </Link>
+        <Link className="button small secondary" href="/reviews">
+          {t("peer_reviews")}
+        </Link>
+      </p>
       {data.length === 0 && (
         <p>
           {t("none")} <Link href="/tracks">{t("nav_catalog")}</Link>

@@ -49,6 +49,8 @@ model User {
   aiDraftJobs        AiDraftJob[]
   enrollments        Enrollment[]
   aiUsage            AiUsageDaily[]
+  cohortsCreated     Cohort[]        @relation("CohortCreatedBy")
+  reviews            Review[]
 
   @@map("users")
 }
@@ -95,6 +97,7 @@ model Institution {
   memberships Membership[]
   invitations Invitation[]
   tracks      Track[]
+  cohorts     Cohort[]
 
   @@map("institutions")
 }
@@ -257,6 +260,7 @@ model Track {
   reviews     ContentReview[]
   draftJobs   AiDraftJob[]
   enrollments Enrollment[]
+  cohorts     Cohort[]
 
   @@unique([lineageId, revision])
   @@index([institutionId, status])
@@ -421,18 +425,24 @@ enum HintSource {
 model Enrollment {
   id          String           @id @default(uuid(7)) @db.Uuid
   userId      String           @db.Uuid
+  cohortId    String?          @db.Uuid
   trackId     String           @db.Uuid // the pinned published revision
   lineageId   String           @db.Uuid
   status      EnrollmentStatus @default(active)
   createdAt   DateTime         @default(now())
   completedAt DateTime?
 
-  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  track Track          @relation(fields: [trackId], references: [id], onDelete: Restrict)
-  steps StepProgress[]
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track       Track               @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  cohort      Cohort?             @relation(fields: [cohortId], references: [id], onDelete: SetNull)
+  steps       StepProgress[]
+  groupMember GroupMember?
+  assessments AssessmentAttempt[]
+  certificate Certificate?
 
   @@unique([userId, lineageId])
   @@index([trackId])
+  @@index([cohortId])
   @@map("enrollments")
 }
 
@@ -449,6 +459,8 @@ model StepProgress {
   failedChecks   Int       @default(0)
   lastActivityAt DateTime?
   passedAt       DateTime?
+  /// No-AI test: when the learner started the timed window.
+  timedStartedAt DateTime?
   createdAt      DateTime  @default(now())
 
   enrollment  Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
@@ -560,12 +572,209 @@ model Submission {
   body       String           @db.VarChar(8000)
   url        String?          @db.VarChar(2000)
   status     SubmissionStatus @default(pending)
+  /// No-AI test: seconds from the timed start to submission.
+  elapsedSec Int?
   createdAt  DateTime         @default(now())
   reviewedAt DateTime?
 
   progress StepProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+  reviews  Review[]
 
   @@index([progressId, createdAt])
   @@index([status, createdAt])
   @@map("submissions")
+}
+
+// ───────────────────────── Teaching & proof (Phase 5) ─────────────────────────
+
+enum GroupRole {
+  builder
+  reviewer
+  fixer
+}
+
+enum AssessmentKind {
+  pre
+  post
+}
+
+enum ReviewDecision {
+  approved
+  changes_requested
+}
+
+enum ReviewerType {
+  teacher
+  peer
+}
+
+enum SuggestionStatus {
+  proposed
+  approved
+  dismissed
+}
+
+/// A class running one published track revision, owned by an institution.
+model Cohort {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  institutionId     String    @db.Uuid
+  trackId           String    @db.Uuid
+  name              String    @db.VarChar(120)
+  startDate         DateTime? @db.Date
+  groupSizeMin      Int       @default(3)
+  groupSizeMax      Int       @default(5)
+  /// HMAC of the join code; the code itself is shown once.
+  joinCodeHash      String?   @unique
+  joinCodeExpiresAt DateTime?
+  /// { [stepId]: AiMode } set by the teacher for this cohort.
+  aiModeOverrides   Json      @default("{}")
+  createdById       String    @db.Uuid
+  createdAt         DateTime  @default(now())
+  archivedAt        DateTime?
+
+  institution Institution         @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+  track       Track               @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  createdBy   User                @relation("CohortCreatedBy", fields: [createdById], references: [id])
+  enrollments Enrollment[]
+  groups      Group[]
+  suggestions ReteachSuggestion[]
+
+  @@index([institutionId])
+  @@map("cohorts")
+}
+
+model Group {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  cohortId        String   @db.Uuid
+  name            String   @db.VarChar(80)
+  /// WhatsApp/Discord link chosen by the teacher. Shown only to group members and staff.
+  externalChatUrl String?  @db.VarChar(500)
+  createdAt       DateTime @default(now())
+
+  cohort  Cohort                @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  members GroupMember[]
+  roles   GroupRoleAssignment[]
+
+  @@index([cohortId])
+  @@map("groups")
+}
+
+model GroupMember {
+  id           String @id @default(uuid(7)) @db.Uuid
+  groupId      String @db.Uuid
+  enrollmentId String @unique @db.Uuid // one group per enrollment
+
+  group      Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@map("group_members")
+}
+
+/// Who builds, reviews and fixes on each project; rotated so everyone does every role.
+model GroupRoleAssignment {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  groupId      String    @db.Uuid
+  projectId    String    @db.Uuid
+  enrollmentId String    @db.Uuid
+  role         GroupRole
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, projectId, enrollmentId])
+  @@map("group_role_assignments")
+}
+
+/// Pre/post test for a track lineage (applies to every revision). Questions use the quiz shape.
+model Assessment {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  lineageId    String         @db.Uuid
+  kind         AssessmentKind
+  title        Json
+  questions    Json
+  timeLimitMin Int            @default(20)
+  /// Post-test only: days after track completion before it opens (spaced retrieval).
+  delayDays    Int            @default(0)
+  createdById  String         @db.Uuid
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  attempts AssessmentAttempt[]
+
+  @@unique([lineageId, kind])
+  @@map("assessments")
+}
+
+model AssessmentAttempt {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  assessmentId String    @db.Uuid
+  enrollmentId String    @db.Uuid
+  startedAt    DateTime  @default(now())
+  deadlineAt   DateTime
+  submittedAt  DateTime?
+  answers      Json?
+  /// 0..1
+  score        Float?
+  /// Submitted after the deadline (+ grace). Recorded, never used to accuse.
+  late         Boolean   @default(false)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, enrollmentId])
+  @@map("assessment_attempts")
+}
+
+model Review {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  submissionId String         @db.Uuid
+  reviewerId   String         @db.Uuid
+  reviewerType ReviewerType
+  decision     ReviewDecision
+  feedback     String         @db.VarChar(4000)
+  createdAt    DateTime       @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  reviewer   User       @relation(fields: [reviewerId], references: [id])
+
+  @@index([submissionId])
+  @@map("reviews")
+}
+
+model Certificate {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  enrollmentId  String    @unique @db.Uuid
+  /// Random, unguessable id used in the public verify URL.
+  publicId      String    @unique @db.VarChar(16)
+  displayName   String    @db.VarChar(80)
+  /// Frozen at issue: track title, revision, dates, evidence summary, learning gain.
+  snapshot      Json
+  issuedAt      DateTime  @default(now())
+  revokedAt     DateTime?
+  revokedReason String?   @db.VarChar(500)
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@map("certificates")
+}
+
+/// AI-proposed re-teaching idea for a step where several learners are stuck. Teacher decides.
+model ReteachSuggestion {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  cohortId      String           @db.Uuid
+  stepId        String           @db.Uuid
+  learnerCount  Int
+  suggestion    String           @db.Text
+  status        SuggestionStatus @default(proposed)
+  promptKey     String?          @db.VarChar(80)
+  promptVersion Int?
+  model         String?          @db.VarChar(80)
+  decidedById   String?          @db.Uuid
+  decidedAt     DateTime?
+  createdAt     DateTime         @default(now())
+
+  cohort Cohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@index([cohortId, status])
+  @@map("reteach_suggestions")
 }

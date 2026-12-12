@@ -120,17 +120,56 @@ export class LearningService {
   /** The track outline with this learner's state on every step. */
   async get(enrollmentId: string, user: AuthUser) {
     const e = await this.progress.ownEnrollment(enrollmentId, user);
-    const [base, track, progress] = await Promise.all([
+    const [base, track, progress, cohort, member] = await Promise.all([
       this.summary(e.id),
       this.prisma.track.findUniqueOrThrow({ where: { id: e.trackId }, include: treeInclude }),
       this.prisma.stepProgress.findMany({
         where: { enrollmentId: e.id },
         select: { stepId: true, state: true, attemptCount: true, hintsUsed: true, passedAt: true },
       }),
+      e.cohortId
+        ? this.prisma.cohort.findUnique({
+            where: { id: e.cohortId },
+            select: { id: true, name: true },
+          })
+        : null,
+      this.prisma.groupMember.findUnique({
+        where: { enrollmentId: e.id },
+        select: {
+          group: {
+            select: {
+              id: true,
+              name: true,
+              externalChatUrl: true,
+              members: {
+                select: {
+                  enrollmentId: true,
+                  enrollment: { select: { user: { select: { displayName: true } } } },
+                },
+              },
+              roles: { where: { enrollmentId: e.id }, select: { projectId: true, role: true } },
+            },
+          },
+        },
+      }),
     ]);
     const byStep = new Map(progress.map((p) => [p.stepId, p]));
+    const g = member?.group;
     return {
       ...base,
+      cohort,
+      group: g
+        ? {
+            id: g.id,
+            name: g.name,
+            externalChatUrl: g.externalChatUrl,
+            members: g.members.map((m) => ({
+              displayName: m.enrollment.user.displayName,
+              me: m.enrollmentId === e.id,
+            })),
+            myRoles: g.roles,
+          }
+        : null,
       projects: track.projects.map((p) => ({
         id: p.id,
         title: p.title,
@@ -215,6 +254,7 @@ export class LearningService {
         hintLimit: ctx.hintLimit,
         failedChecks: p.failedChecks,
         passedAt: p.passedAt,
+        timedStartedAt: p.timedStartedAt,
       },
       hints,
       attempts,
@@ -250,7 +290,35 @@ export class LearningService {
     });
   }
 
-  /** Evidence (and, until Phase 5 assessments, no-AI tests) goes to a teacher or peer for review. */
+  /**
+   * No-AI test: starts the timed window once. The time taken is recorded with the submission
+   * for the teacher; going over is shown, never treated as cheating.
+   */
+  async startTimer(enrollmentId: string, stepId: string, user: AuthUser) {
+    return this.prisma.$transaction(async (tx) => {
+      const ctx = await this.progress.lockContext(tx, enrollmentId, stepId, user);
+      if (ctx.step.checkType !== 'no_ai_test') {
+        throw new AppException('CHECK_TYPE_MISMATCH', HttpStatus.CONFLICT);
+      }
+      const ok = canAttempt(ctx.progress.state);
+      if (!ok.ok) throw new AppException(ok.code, HttpStatus.CONFLICT);
+      const startedAt = ctx.progress.timedStartedAt ?? new Date();
+      if (!ctx.progress.timedStartedAt) {
+        await tx.stepProgress.update({
+          where: { id: ctx.progress.id },
+          data: { timedStartedAt: startedAt, lastActivityAt: startedAt },
+        });
+      }
+      const minutes = (ctx.step.checkConfig as { timeLimitMinutes: number }).timeLimitMinutes;
+      return {
+        startedAt,
+        deadline: new Date(startedAt.getTime() + minutes * 60_000),
+        timeLimitMinutes: minutes,
+      };
+    });
+  }
+
+  /** Evidence and no-AI tests go to a teacher (or peer) for review. */
   async submit(enrollmentId: string, stepId: string, dto: SubmissionDto, user: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
       const ctx = await this.progress.lockContext(tx, enrollmentId, stepId, user);
@@ -261,13 +329,27 @@ export class LearningService {
         'submission',
       );
       if (!ok.ok) throw new AppException(ok.code, HttpStatus.CONFLICT);
+      const timed = ctx.step.checkType === 'no_ai_test';
+      if (timed && !ctx.progress.timedStartedAt) {
+        throw new AppException('TIMER_REQUIRED', HttpStatus.CONFLICT);
+      }
       const submission = await tx.submission.create({
         data: {
           progressId: ctx.progress.id,
           body: sanitizeLearnerText(dto.body, 8000),
           url: dto.url?.trim() || null,
+          elapsedSec: timed
+            ? Math.round((Date.now() - ctx.progress.timedStartedAt!.getTime()) / 1000)
+            : null,
         },
-        select: { id: true, body: true, url: true, status: true, createdAt: true },
+        select: {
+          id: true,
+          body: true,
+          url: true,
+          status: true,
+          elapsedSec: true,
+          createdAt: true,
+        },
       });
       await tx.stepProgress.update({
         where: { id: ctx.progress.id },
