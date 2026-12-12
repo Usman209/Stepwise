@@ -12,6 +12,5 @@ uploads
 docs
 apps/web
 apps/worker
-packages
 **/test-results
 **/playwright-report
