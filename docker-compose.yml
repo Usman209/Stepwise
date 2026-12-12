@@ -1,10 +1,11 @@
-# Full local stack: api + postgres + redis + mailpit.
-#   cp .env.example .env   (set secrets)   then:   docker compose up --build
+# Full local stack: api + worker + postgres + redis + mailpit.
+#   cp apps/api/.env.example apps/api/.env   (set secrets)   then:   docker compose up --build
+# The api runs HTTP only (APP_MODE=api); the worker runs the same image with --mode=worker.
 # Postgres and Redis are not published to the host, so they don't clash with local installs.
 name: stepwise
 
 x-app-env: &app-env
-  env_file: .env
+  env_file: apps/api/.env
   environment:
     NODE_ENV: production
     DATABASE_URL: postgresql://stepwise:${POSTGRES_PASSWORD:-stepwise}@postgres:5432/stepwise?schema=public
@@ -51,6 +52,21 @@ services:
     build: { context: ., target: runtime }
     ports:
       - "${API_PORT:-3000}:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://stepwise:${POSTGRES_PASSWORD:-stepwise}@postgres:5432/stepwise?schema=public
+      REDIS_URL: redis://redis:6379
+      APP_MODE: api
+    restart: unless-stopped
+
+  worker:
+    <<: *app-env
+    build: { context: ., target: runtime }
+    command: ["node", "dist/main.js", "--mode=worker"]
+    healthcheck: { disable: true }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

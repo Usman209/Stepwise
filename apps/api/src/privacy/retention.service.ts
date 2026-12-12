@@ -9,7 +9,8 @@ const DAY_MS = 86_400_000;
  * - AI mentor messages older than AI_MESSAGE_RETENTION_DAYS (hint rows keep what was shown);
  * - refresh tokens that expired over 30 days ago;
  * - join codes that expired (the hash is cleared, so an old code can never match again).
- * Runs in the worker process (RUN_WORKERS=true) or in the single process when there is no Redis.
+ * Runs wherever jobs are consumed (see shouldRunWorkers), or in the single process when there is no Redis.
+ * Never in APP_MODE=api.
  * Disabled under tests; call run() directly there.
  */
 @Injectable()
@@ -25,6 +26,7 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
 
   onApplicationBootstrap() {
     if (this.config.isTest) return;
+    if (this.config.appMode === 'api') return;
     if (this.config.redisUrl && !this.config.runWorkers) return;
     const tick = () =>
       void this.run().catch((err: Error) =>

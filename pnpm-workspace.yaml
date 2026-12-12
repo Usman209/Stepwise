@@ -1,0 +1,19 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Packages allowed to run install scripts (native builds, Prisma engines, bundler binaries).
+onlyBuiltDependencies:
+  - '@nestjs/core'
+  - '@prisma/engines'
+  - argon2
+  - esbuild
+  - prisma
+  - sharp
+  - unrs-resolver
+
+# Install scripts we deliberately skip: telemetry, and optional native speed-ups with JS fallbacks.
+ignoredBuiltDependencies:
+  - '@parcel/watcher'
+  - '@scarf/scarf'
+  - msgpackr-extract

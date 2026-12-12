@@ -11,7 +11,7 @@
 |---|---|---|
 | A1 | **Prisma** as ORM (PostgreSQL 15+). | Declarative schema, generated types, simple migrations (`prisma migrate`), first-class `Json` (JSONB). TypeORM decorators drift from the DB more easily. Trade-off: JSONB is typed as `JsonValue`, so we validate JSON shapes at the boundary with class-validator DTOs plus a small runtime schema per `checkType`. |
 | A2 | Local dev DB: your Postgres on **port 5436**, database `stepwise`. Credentials live only in a git-ignored `.env`. `.env.example` has placeholders. | Secrets only in env config. |
-| A3 | Package manager **npm**, Node **22 LTS**, NestJS **11** (VERIFY the current major when scaffolding). | Boring defaults. |
+| A3 | Package manager **pnpm** (workspace: `apps/api`, `apps/worker`, `apps/web`, `packages/schema`; npm until Phase 7.0.1), Node **22 LTS**, NestJS **11** (VERIFY the current major when scaffolding). | Boring defaults. |
 | A4 | First AI provider: **Anthropic**, plus a deterministic **FakeAiProvider** for tests and CI (no network, no cost). OpenAI and local models are interface stubs. | Tests must not depend on a paid API. |
 | A5 | Email: SMTP via `nodemailer`. Dev uses **Mailpit** in docker-compose. | No vendor lock-in; works with any Pakistani or international SMTP. |
 | A6 | File uploads: local disk behind a `StorageProvider` interface (S3/MinIO-compatible later). Max **2 MB** per evidence file, images and text only. | Low cost; easy to swap later. |

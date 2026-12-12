@@ -1,4 +1,5 @@
 import { plainToInstance, Type } from 'class-transformer';
+import { APP_MODES, AppMode } from './app-mode';
 import {
   IsEnum,
   IsIn,
@@ -74,7 +75,9 @@ export class EnvVars {
   /** Tests only: let URL checks reach localhost/private addresses. Refused in production. */
   @IsIn(['true', 'false']) URL_CHECK_ALLOW_PRIVATE: 'true' | 'false' = 'false';
 
-  /** Run background job workers in this process (set false to run them in a separate worker process). */
+  /** Process role: all (API + workers), api (HTTP only), worker (jobs only). `--mode=` overrides it. */
+  @IsIn(APP_MODES) APP_MODE: AppMode = 'all';
+  /** With APP_MODE=all: run job workers in this process (false = a separate worker process runs them). */
   @IsIn(['true', 'false']) RUN_WORKERS: 'true' | 'false' = 'true';
 }
 
@@ -90,6 +93,11 @@ export function validateEnv(raw: Record<string, unknown>): EnvVars {
   }
   if (env.URL_CHECK_ALLOW_PRIVATE === 'true' && env.NODE_ENV === NodeEnv.production) {
     throw new Error('URL_CHECK_ALLOW_PRIVATE must not be enabled in production');
+  }
+  if (env.APP_MODE === 'worker' && !env.REDIS_URL) {
+    throw new Error(
+      'APP_MODE=worker needs REDIS_URL (without Redis, jobs run inside the API process)',
+    );
   }
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ');

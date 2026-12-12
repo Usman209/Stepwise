@@ -1,20 +1,40 @@
-# Stepwise API
+# Stepwise
 
 Project-based learning platform: learners try first, an AI mentor gives limited hints, teachers stay in control, and every learner proves the skill without AI.
 
-NestJS 11 modular monolith · PostgreSQL + Prisma 7 · Redis · REST `/api/v1` · Swagger at `/api/docs`.
+NestJS 11 modular monolith · PostgreSQL + Prisma 7 · Redis · REST `/api/v1` · Swagger at `/api/docs` · Next.js web app.
 Architecture and roadmap: [docs/architecture.md](docs/architecture.md).
+
+## Workspace
+
+A pnpm workspace (Node 22.9+, pnpm from `packageManager`; run `corepack enable` once):
+
+| Package | Path | What it is |
+|---|---|---|
+| `@stepwise/api` | `apps/api` | NestJS API (HTTP). Owns the Prisma schema, migrations and seed. |
+| `@stepwise/worker` | `apps/worker` | Background jobs: the API build started with `--mode=worker` (no HTTP). |
+| `@stepwise/web` | `apps/web` | Next.js web app (BFF auth, learning, Studio, Teach, admin). |
+| `@stepwise/schema` | `packages/schema` | Shared definitions validated with zod. |
+
+From the repo root: `pnpm install`, `pnpm build`, `pnpm test` (unit tests in every package), `pnpm test:e2e` (API against a test database), `pnpm test:ui` (Playwright, against a built web app), `pnpm lint`, `pnpm typecheck`.
+
+**Process modes** (`APP_MODE`, or `--mode=` on the command line):
+
+- `all` (default): HTTP API and job workers in one process. Good for local development; Redis is optional.
+- `api`: HTTP only. It never starts job workers or the daily clean-up, even with `RUN_WORKERS=true`.
+- `worker`: jobs only, no HTTP server. Needs `REDIS_URL`. Start it with `pnpm start:worker`.
 
 ## Quick start (local Node + your own Postgres)
 
-Requires Node 22+ and PostgreSQL 15+.
+Requires Node 22.9+ and PostgreSQL 15+.
 
 ```bash
-cp .env.example .env        # set DATABASE_URL and the secrets
-npm install                 # also generates the Prisma client
-npm run db:migrate          # creates the database if missing, applies migrations
-npm run db:seed             # platform admin (SEED_ADMIN_*) + "Demo University"
-npm run start:dev
+corepack enable
+cp apps/api/.env.example apps/api/.env   # set DATABASE_URL and the secrets
+pnpm install                             # also generates the Prisma client
+pnpm db:migrate                          # creates the database if missing, applies migrations
+pnpm db:seed                             # platform admin (SEED_ADMIN_*) + "Demo University"
+pnpm dev:api
 ```
 
 Open http://localhost:3000/api/docs. Sign in with `POST /api/v1/auth/login`, then click **Authorize** and paste the `accessToken`.
@@ -24,18 +44,20 @@ Redis is optional in development. Without `REDIS_URL`, rate limits are kept in m
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env        # set the JWT secrets and METRICS_TOKEN
-docker compose up --build   # postgres, redis, mailpit, migrations, api
+cp apps/api/.env.example apps/api/.env   # set the JWT secrets and METRICS_TOKEN
+docker compose up --build                # postgres, redis, mailpit, migrations, api, worker
 ```
 
-The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are internal to the compose network.
+The API (`APP_MODE=api`) is on port 3000 and the Mailpit UI on 8025. The worker runs the same image with `--mode=worker`. Postgres and Redis are internal to the compose network.
 
-## Scripts
+## API scripts
+
+Run them in `apps/api`, or from the root with `pnpm --filter @stepwise/api run <script>`.
 
 | Script | Purpose |
 |---|---|
 | `start:dev` | Watch mode |
-| `build` / `start` | Compile to `dist/` / run compiled app |
+| `build` / `start` / `start:worker` | Compile to `dist/` / run the API / run it as the worker |
 | `lint`, `typecheck`, `format` | Code quality |
 | `test` / `test:cov` | Unit tests (no DB) / with coverage |
 | `test:e2e` | End-to-end tests against a separate database (`<db>_test`, or `TEST_DATABASE_URL`). It is created and migrated automatically. |
@@ -59,14 +81,14 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
 - **Approval:** `draft → in_review → published → archived`. Authors can draft and submit but never approve. `GET /tracks/:id/readiness` lists what blocks submission. Published content is locked: `POST /tracks/:id/revise` starts a new draft revision, and approving it archives the previous one.
 - **AI drafting:** `POST /tracks/:id/ai-draft` queues a job (poll `GET /ai-draft-jobs/:id`). Drafted steps are marked `aiGenerated`, and the track cannot be submitted until a person calls `POST /steps/:id/confirm-review` on each one. Prompts are versioned in the `prompt_versions` table, and every job records provider, model, prompt version and token usage.
 - **Learners** see only an outline of published tracks: no hints, answers, "why" or solution markers.
-- **Seed:** `npm run db:seed` adds "Deploy your first app" (8 steps) to the platform catalog as an unreviewed draft. A platform admin reviews each step and approves it, or set `SEED_AUTO_PUBLISH=true` for a local demo.
+- **Seed:** `pnpm db:seed` adds "Deploy your first app" (8 steps) to the platform catalog as an unreviewed draft. A platform admin reviews each step and approves it, or set `SEED_AUTO_PUBLISH=true` for a local demo.
 - **AI provider:** `AI_PROVIDER=fake` (default) works offline. For Claude, set `AI_PROVIDER=anthropic` and sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`).
 - **Jobs:** with `REDIS_URL`, jobs run on BullMQ. Without it they run in-process (dev/test only, not durable).
 
 ## Learner engine
 
 - **Enroll:** `POST /tracks/:id/enroll` pins you to that published revision, with one enrollment per track lineage. `GET /me/enrollments` and `GET /enrollments/:id` show progress.
-- **Step states:** `locked → available → attempted → checking → passed`. The rules live in one pure, unit-tested function, `src/learning/learning-policy.ts`.
+- **Step states:** `locked → available → attempted → checking → passed`. The rules live in one pure, unit-tested function, `apps/api/src/learning/learning-policy.ts`.
   - **Try first:** hints and checks unlock only after `POST …/attempts`. Attempt text is scrubbed of secrets and personal data before it is stored.
   - **Hints:** `POST …/hints` uses one hint from the teacher's ladder, up to the step limit, inside a row lock. With a `question`, the AI mentor rephrases that hint.
     - The mentor never sees solution markers or who the learner is.
@@ -111,15 +133,13 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
   - `DELETE /me` needs your password, or the phrase `DELETE MY ACCOUNT` for Google-only accounts. It deletes enrollments and everything under them (progress, attempts, AI messages, submissions, tests, certificates), memberships and tokens, then anonymises the user row. Platform admins must hand over first.
 - **Retention:** runs daily in the worker, or in the single process when there's no Redis. It deletes AI messages older than `AI_MESSAGE_RETENTION_DAYS`, refresh tokens expired over 30 days ago, and expired join-code hashes.
 
-## Web app (frontend/)
+## Web app (apps/web)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).
 
 ```bash
-cd frontend
-cp .env.example .env.local   # API_URL=http://localhost:3000
-npm install
-npm run dev                  # http://localhost:3001  (API must be running on :3000)
+cp apps/web/.env.example apps/web/.env.local   # API_URL=http://localhost:3000
+pnpm dev:web                                   # http://localhost:3001  (API must be running on :3000)
 ```
 
 - **Auth (backend-for-frontend):** Next route handlers under `/bff/*` call the API and keep the access and refresh tokens in httpOnly cookies, so browser JavaScript never sees them. `/bff/api/<path>` proxies to `/api/v1/<path>`. It refreshes the session when the access token expires and makes one refresh per token, so parallel tabs don't trip refresh-reuse detection. Mutating requests must come from the app's own origin.
@@ -130,12 +150,12 @@ npm run dev                  # http://localhost:3001  (API must be running on :3
   - **Studio:** create and edit tracks, projects and steps; readiness; submit, approve and revise; AI draft with job polling; review history
   - **Institutions:** members and roles, invitations
 - **Language:** the `sw_locale` cookie sets `<html lang dir>` and is forwarded as `Accept-Language`, so API errors are localized too.
-- Scripts: `dev`, `build`, `start`, `lint`, `typecheck`.
+- Scripts: `dev`, `build`, `start`, `lint`, `typecheck`, `test:ui` (Playwright; run `pnpm --filter @stepwise/web exec playwright install chromium` once).
 
 ## Layout
 
 ```
-src/
+apps/api/src/
   config/        typed env validation (app refuses to boot on bad config)
   common/        guards, error filter, validation, pagination, rate limits, i18n messages
   prisma/        PrismaService (driver adapter: pg)
@@ -151,7 +171,10 @@ src/
   jobs/          job queue (BullMQ or in-process)
   audit/         append-only audit log
   health/ metrics/
-prisma/          schema, migrations, seed (seed-data/: sample track)
-test/            e2e tests (Jest + Supertest)
-frontend/        Next.js web app (BFF auth, learner catalog, Studio, institution admin)
+apps/api/prisma/ schema, migrations, seed (seed-data/: sample track)
+apps/api/test/   e2e tests (Jest + Supertest)
+apps/worker/     worker process (runs the API build with --mode=worker)
+apps/web/        Next.js web app (BFF auth, learner catalog, Studio, Teach, institution admin)
+apps/web/e2e/    browser tests (Playwright)
+packages/schema/ shared zod definitions
 ```

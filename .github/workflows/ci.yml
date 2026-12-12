@@ -34,34 +34,35 @@ jobs:
       METRICS_TOKEN: ci-metrics-token
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4 # version from packageManager in package.json
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run test:cov
-      - run: npm run test:e2e
-      - run: npm run build
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @stepwise/api --filter @stepwise/schema run lint
+      - run: pnpm --filter @stepwise/api --filter @stepwise/schema run typecheck
+      - run: pnpm --filter @stepwise/schema run test
+      - run: pnpm --filter @stepwise/api run test:cov
+      - run: pnpm --filter @stepwise/api run test:e2e
+      - run: pnpm --filter @stepwise/schema --filter @stepwise/api run build
 
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run build
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @stepwise/web...
+      - run: pnpm --filter @stepwise/web run lint
+      - run: pnpm --filter @stepwise/web run typecheck
+      - run: pnpm --filter @stepwise/web run build
+      - run: pnpm --filter @stepwise/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @stepwise/web run test:ui
 
   docker:
     runs-on: ubuntu-latest
