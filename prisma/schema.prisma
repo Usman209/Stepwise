@@ -44,6 +44,9 @@ model User {
   oauthAccounts      OAuthAccount[]
   invitationsCreated Invitation[]   @relation("InvitationCreatedBy")
   auditLogs          AuditLog[]
+  tracksCreated      Track[]        @relation("TrackCreatedBy")
+  contentReviews     ContentReview[]
+  aiDraftJobs        AiDraftJob[]
 
   @@map("users")
 }
@@ -89,6 +92,7 @@ model Institution {
 
   memberships Membership[]
   invitations Invitation[]
+  tracks      Track[]
 
   @@map("institutions")
 }
@@ -160,4 +164,205 @@ model LoginCode {
 
   @@index([userId])
   @@map("login_codes")
+}
+
+// ───────────────────────────── Content engine (Phase 3) ─────────────────────────────
+// Localized text fields are JSONB: { "en": "...", "ur"?: "..." }.
+
+enum TrackStatus {
+  draft
+  in_review
+  published
+  archived
+}
+
+enum TrackLevel {
+  beginner
+  intermediate
+  advanced
+}
+
+enum AiMode {
+  no_ai
+  hints_only
+  full_ai
+}
+
+enum ToolLevel {
+  L1 // free and local
+  L2 // open-source equivalent of a paid tool
+  L3 // real cloud, learner's own free account (needs a no-card option)
+  L4 // too expensive for hands-on: walkthrough / config review / decision case
+}
+
+enum CheckType {
+  quiz
+  url
+  github
+  evidence
+  no_ai_test
+}
+
+enum ContentOrigin {
+  human
+  ai_draft
+  mixed
+}
+
+enum ContentReviewAction {
+  submit
+  approve
+  request_changes
+  archive
+  revise
+}
+
+enum AiJobStatus {
+  queued
+  running
+  succeeded
+  failed
+}
+
+/// A learning path. Every edit after publishing creates a new revision in the same lineage,
+/// so learners enrolled in a published revision are never affected mid-track.
+model Track {
+  id            String        @id @db.Uuid // UUIDv7 generated in the app (lineage root reuses it)
+  institutionId String?       @db.Uuid // null = platform catalog (managed by platform admins)
+  lineageId     String        @db.Uuid
+  revision      Int           @default(1)
+  revisionOfId  String?       @db.Uuid
+  title         Json
+  summary       Json
+  subject       String        @db.VarChar(80)
+  level         TrackLevel
+  languages     Locale[]
+  status        TrackStatus   @default(draft)
+  origin        ContentOrigin @default(human)
+  defaultAiMode AiMode        @default(hints_only)
+  createdById   String        @db.Uuid
+  submittedAt   DateTime?
+  publishedAt   DateTime?
+  archivedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  institution Institution?    @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+  createdBy   User            @relation("TrackCreatedBy", fields: [createdById], references: [id])
+  revisionOf  Track?          @relation("TrackRevisions", fields: [revisionOfId], references: [id], onDelete: SetNull)
+  revisions   Track[]         @relation("TrackRevisions")
+  projects    Project[]
+  reviews     ContentReview[]
+  draftJobs   AiDraftJob[]
+
+  @@unique([lineageId, revision])
+  @@index([institutionId, status])
+  @@index([status])
+  @@map("tracks")
+}
+
+model Project {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  trackId   String   @db.Uuid
+  position  Int
+  title     Json
+  goal      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  track Track  @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  steps Step[]
+
+  @@index([trackId, position])
+  @@map("projects")
+}
+
+/// The 6-part step template: task, planted problems, try-first gate (enforced by the learner engine),
+/// hint ladder, check, and "why" (revealed only after the check passes).
+model Step {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  projectId         String     @db.Uuid
+  position          Int
+  title             Json
+  task              Json
+  plantedProblems   Json       @default("[]")
+  hints             Json       @default("[]")
+  maxHints          Int        @default(3)
+  why               Json
+  toolLevel         ToolLevel
+  toolNotes         Json       @default("{}")
+  aiMode            AiMode? // null = use the track default
+  checkType         CheckType
+  checkConfig       Json
+  /// Teacher-only strings that would give the answer away (exact commands, config lines).
+  /// Never shown to learners and never sent to the mentor model; used by the output guard.
+  solutionMarkers   String[]   @default([])
+  estimatedMinutes  Int?
+  aiGenerated       Boolean    @default(false)
+  humanReviewedAt   DateTime?
+  humanReviewedById String?    @db.Uuid
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, position])
+  @@map("steps")
+}
+
+/// Approval history (who submitted, approved, requested changes, and why).
+model ContentReview {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  trackId    String              @db.Uuid
+  actorId    String              @db.Uuid
+  action     ContentReviewAction
+  fromStatus TrackStatus
+  toStatus   TrackStatus
+  comment    String?             @db.VarChar(2000)
+  createdAt  DateTime            @default(now())
+
+  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  actor User  @relation(fields: [actorId], references: [id])
+
+  @@index([trackId, createdAt])
+  @@map("content_reviews")
+}
+
+model AiDraftJob {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  trackId       String      @db.Uuid
+  requestedById String      @db.Uuid
+  status        AiJobStatus @default(queued)
+  input         Json
+  result        Json? // summary of what was created (ids, counts)
+  error         Json? // { code, issues? }
+  provider      String?     @db.VarChar(40)
+  model         String?     @db.VarChar(80)
+  promptKey     String?     @db.VarChar(80)
+  promptVersion Int?
+  inputTokens   Int?
+  outputTokens  Int?
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  createdAt     DateTime    @default(now())
+
+  track       Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  requestedBy User  @relation(fields: [requestedById], references: [id])
+
+  @@index([trackId, createdAt])
+  @@map("ai_draft_jobs")
+}
+
+/// Versioned system prompts. The highest active version of a key is used; every AI call logs it.
+model PromptVersion {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  key       String   @db.VarChar(80)
+  version   Int
+  template  String
+  notes     String?  @db.VarChar(500)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([key, version])
+  @@map("prompt_versions")
 }

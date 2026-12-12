@@ -62,4 +62,15 @@ export class AppConfig {
   get metricsToken() {
     return this.get('METRICS_TOKEN');
   }
+  get ai() {
+    return {
+      provider: this.get('AI_PROVIDER'),
+      authoringModel: this.get('AI_AUTHORING_MODEL'),
+      mentorModel: this.get('AI_MENTOR_MODEL'),
+      authoringTimeoutMs: this.get('AI_AUTHORING_TIMEOUT_MS'),
+    };
+  }
+  get runWorkers() {
+    return this.get('RUN_WORKERS') === 'true';
+  }
 }

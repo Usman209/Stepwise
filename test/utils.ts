@@ -40,3 +40,24 @@ export async function createPlatformAdmin(prisma: PrismaService, email = 'root@t
 export function bearer(token: string) {
   return { Authorization: `Bearer ${token}` };
 }
+
+/** Creates a user with roles in an institution and returns an access token. */
+export async function userWithRoles(
+  ctx: { prisma: PrismaService; http: () => request.Agent | ReturnType<typeof request> },
+  email: string,
+  institutionId: string | null,
+  roles: ('learner' | 'teacher' | 'author' | 'inst_admin')[],
+): Promise<string> {
+  const user = await ctx.prisma.user.create({
+    data: { email, displayName: email.split('@')[0], passwordHash: await argon2.hash(PASSWORD) },
+  });
+  if (institutionId && roles.length) {
+    await ctx.prisma.membership.createMany({
+      data: roles.map((role) => ({ userId: user.id, institutionId, role })),
+    });
+  }
+  const res = await (ctx.http() as ReturnType<typeof request>)
+    .post('/api/v1/auth/login')
+    .send({ email, password: PASSWORD });
+  return res.body.accessToken as string;
+}

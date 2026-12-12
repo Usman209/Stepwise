@@ -14,6 +14,10 @@ import { UsersModule } from './users/users.module';
 import { InstitutionsModule } from './institutions/institutions.module';
 import { HealthModule } from './health/health.module';
 import { MetricsModule } from './metrics/metrics.module';
+import { JobsModule } from './jobs/jobs.module';
+import { AiModule } from './ai/ai.module';
+import { ContentModule } from './content/content.module';
+import { AiAuthoringModule } from './ai-authoring/ai-authoring.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -74,6 +78,10 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     AuthModule,
     UsersModule,
     InstitutionsModule,
+    JobsModule,
+    AiModule,
+    ContentModule,
+    AiAuthoringModule,
   ],
   providers: [
     { provide: ERROR_REPORTER, useClass: NoopErrorReporter },

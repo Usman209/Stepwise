@@ -39,6 +39,30 @@ export const MESSAGES = {
     en: 'An institution must keep at least one admin.',
     ur: 'ادارے میں کم از کم ایک ایڈمن ہونا ضروری ہے۔',
   },
+  CONTENT_LOCKED: {
+    en: 'Only draft content can be edited. Create a new revision to make changes.',
+    ur: 'صرف ڈرافٹ میں ترمیم ہو سکتی ہے۔ تبدیلی کے لیے نیا ورژن بنائیں۔',
+  },
+  CONTENT_NOT_READY: {
+    en: 'This track is not ready for review yet. See details.',
+    ur: 'یہ ٹریک ابھی جائزے کے لیے تیار نہیں۔ تفصیل دیکھیں۔',
+  },
+  INVALID_TRANSITION: {
+    en: 'This action is not allowed in the current state.',
+    ur: 'موجودہ حالت میں یہ عمل ممکن نہیں۔',
+  },
+  REVISION_EXISTS: {
+    en: 'An open revision of this track already exists.',
+    ur: 'اس ٹریک کا ایک زیرِ کار ورژن پہلے سے موجود ہے۔',
+  },
+  CHECK_CONFIG_INVALID: {
+    en: 'The check configuration is invalid.',
+    ur: 'جانچ کی ترتیب درست نہیں۔',
+  },
+  AI_UNAVAILABLE: {
+    en: 'The AI service is not available right now. Please try again later.',
+    ur: 'اے آئی سروس ابھی دستیاب نہیں۔ بعد میں کوشش کریں۔',
+  },
   INTERNAL: {
     en: 'Something went wrong. Please try again.',
     ur: 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',

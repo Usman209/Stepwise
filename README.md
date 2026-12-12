@@ -53,6 +53,16 @@ The API is on port 3000 and the Mailpit UI on 8025. Postgres and Redis are inter
 - **Roles** are per institution (`learner`, `teacher`, `author`, `inst_admin`) and checked against the database on every request. `isPlatformAdmin` is global.
 - **Ops**: `GET /api/v1/health` (public) and `GET /api/v1/metrics` (Prometheus, `Authorization: Bearer $METRICS_TOKEN`).
 
+## Content engine
+
+- **Tracks → projects → steps.** Every step follows the 6-part template: task, planted problems (0-2), try-first gate, hint ladder, check, and a "why" that unlocks after the check passes.
+- **Approval:** `draft → in_review → published → archived`. Authors can draft and submit but never approve. `GET /tracks/:id/readiness` lists what blocks submission. Published content is locked: `POST /tracks/:id/revise` starts a new draft revision, and approving it archives the previous one.
+- **AI drafting:** `POST /tracks/:id/ai-draft` queues a job (poll `GET /ai-draft-jobs/:id`). Drafted steps are marked `aiGenerated`, and the track cannot be submitted until a person calls `POST /steps/:id/confirm-review` on each one. Prompts are versioned in the `prompt_versions` table, and every job records provider, model, prompt version and token usage.
+- **Learners** see only an outline of published tracks: no hints, answers, "why" or solution markers.
+- **Seed:** `npm run db:seed` adds "Deploy your first app" (8 steps) to the platform catalog as an unreviewed draft. A platform admin reviews each step and approves it, or set `SEED_AUTO_PUBLISH=true` for a local demo.
+- **AI provider:** `AI_PROVIDER=fake` (default) works offline. For Claude, set `AI_PROVIDER=anthropic` and sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`).
+- **Jobs:** with `REDIS_URL`, jobs run on BullMQ. Without it they run in-process (dev/test only, not durable).
+
 ## Layout
 
 ```
@@ -63,8 +73,13 @@ src/
   auth/          register/login/refresh/logout, Google OAuth, JWT strategy
   users/         /me
   institutions/  institutions, members, invitations
+  content/       tracks, projects, steps, approval workflow, readiness rules
+  checks/        check configuration schemas (validators run in Phase 4)
+  ai/            AiProvider (Anthropic, Fake), versioned prompt registry
+  ai-authoring/  AI draft jobs and output validation
+  jobs/          job queue (BullMQ or in-process)
   audit/         append-only audit log
   health/ metrics/
-prisma/          schema, migrations, seed
+prisma/          schema, migrations, seed (seed-data/: sample track)
 test/            e2e tests (Jest + Supertest)
 ```

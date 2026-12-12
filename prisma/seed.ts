@@ -1,12 +1,15 @@
 /**
  * Idempotent seed: a platform admin and a demo institution.
- * Content (the "Deploy your first app" track) is seeded in Phase 3.
+ * Also seeds the "Deploy your first app" track as a draft awaiting teacher review.
+ * Set SEED_AUTO_PUBLISH=true (development only) to publish it without review.
  * Run: npm run db:seed   (reads SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD from .env)
  */
 import 'dotenv/config';
+import 'reflect-metadata';
 import * as argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { seedDeployTrack } from './seed-data/seed-content';
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -44,7 +47,16 @@ async function main() {
       skipDuplicates: true,
     });
 
+    const autoPublish = process.env.SEED_AUTO_PUBLISH === 'true';
+    if (autoPublish && process.env.NODE_ENV === 'production') {
+      throw new Error('SEED_AUTO_PUBLISH is not allowed in production');
+    }
+    const track = await seedDeployTrack(prisma, admin.id, { autoPublish });
+
     console.log(`Seed complete: platform admin and "Demo University" (institution id ${inst.id}).`);
+    console.log(
+      `Track "Deploy your first app": ${track.created ? 'created' : 'already present'} (${track.status}).`,
+    );
   } finally {
     await prisma.$disconnect();
   }

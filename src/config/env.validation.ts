@@ -1,6 +1,7 @@
 import { plainToInstance, Type } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -42,6 +43,15 @@ export class EnvVars {
 
   /** Login/register attempts per client IP per minute (refresh and invite lookups get 3x). */
   @Type(() => Number) @IsInt() @Min(1) AUTH_RATE_LIMIT_PER_MIN = 10;
+
+  /** fake = deterministic offline provider (default, used in tests); anthropic = Claude via the official SDK. */
+  @IsIn(['fake', 'anthropic']) AI_PROVIDER: 'fake' | 'anthropic' = 'fake';
+  @IsString() @MinLength(3) AI_AUTHORING_MODEL = 'claude-opus-5-5';
+  @IsString() @MinLength(3) AI_MENTOR_MODEL = 'claude-opus-5-5';
+  @Type(() => Number) @IsInt() @Min(10_000) AI_AUTHORING_TIMEOUT_MS = 300_000;
+
+  /** Run background job workers in this process (set false to run them in a separate worker process). */
+  @IsIn(['true', 'false']) RUN_WORKERS: 'true' | 'false' = 'true';
 }
 
 export function validateEnv(raw: Record<string, unknown>): EnvVars {
