@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/app-provider";
 import { StepForm } from "@/components/step-form";
+import { Crumbs, studioHome } from "@/components/studio";
 import { TrackMetaFields } from "@/components/track-meta";
 import { Badge, ErrorBox, Field, LTextInput, Loading, cleanLText, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -42,7 +43,7 @@ export function TrackEditor({ trackId }: { trackId: string }) {
 
   return (
     <section>
-      <Link href="/studio">← {t("studio")}</Link>
+      <Crumbs items={[{ label: t("studio"), href: studioHome(track.institutionId) }, { label: pick(track.title, locale) }]} />
       <h1>{pick(track.title, locale)}</h1>
       <div className="row">
         <Badge kind={track.status}>{t(`status_${track.status}`)}</Badge>
@@ -452,6 +453,7 @@ function ProjectCard({
               step={s}
               index={i}
               project={project}
+              trackId={track.id}
               editable={editable}
               onEdit={() => setStepForm(s)}
               onChanged={onChanged}
@@ -483,6 +485,7 @@ function StepRow({
   step,
   index,
   project,
+  trackId,
   editable,
   onEdit,
   onChanged,
@@ -490,6 +493,7 @@ function StepRow({
   step: StaffStep;
   index: number;
   project: Project;
+  trackId: string;
   editable: boolean;
   onEdit: () => void;
   onChanged: () => void;
@@ -515,6 +519,9 @@ function StepRow({
           <Badge kind={needsReview ? "ai" : "ok"}>{needsReview ? t("ai_generated") : t("reviewed")}</Badge>
         )}
         <span className="spacer" />
+        <Link className="small" href={`/studio/tracks/${trackId}/steps/${step.id}`}>
+          {t("open_editor")}
+        </Link>
         {editable && (
           <>
             {needsReview && (

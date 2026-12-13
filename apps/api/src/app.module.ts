@@ -28,6 +28,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { CertificatesModule } from './certificates/certificates.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { SubmissionsModule } from './submissions/submissions.module';
+import { StudioModule } from './studio/studio.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -116,6 +117,7 @@ const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
     CertificatesModule,
     PrivacyModule,
     SubmissionsModule,
+    StudioModule,
   ],
   providers: [
     { provide: ERROR_REPORTER, useClass: NoopErrorReporter },
