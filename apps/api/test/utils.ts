@@ -24,7 +24,8 @@ export async function resetDb(prisma: PrismaService) {
   }
 }
 
-export const PASSWORD = 'correct-horse-battery';
+import { PASSWORD } from './utils-constants';
+export { PASSWORD };
 
 export async function createPlatformAdmin(prisma: PrismaService, email = 'root@test.local') {
   return prisma.user.create({

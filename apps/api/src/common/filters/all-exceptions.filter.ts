@@ -51,6 +51,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (e.code === 'P2025') return { status: 404, code: 'NOT_FOUND' };
       if (e.code === 'P2034') return { status: 409, code: 'CONFLICT' }; // serialization failure; safe to retry
     }
+    // Errors from the JSON body parser (http-errors), raised before Nest sees the request.
+    const parser = (e as { type?: unknown; status?: unknown } | null) ?? {};
+    if (parser.type === 'entity.too.large') return { status: 413, code: 'PAYLOAD_TOO_LARGE' };
+    if (parser.type === 'entity.parse.failed') return { status: 400, code: 'VALIDATION_FAILED' };
     if (e instanceof HttpException) {
       const status = e.getStatus();
       const resp = e.getResponse();
@@ -63,7 +67,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         403: 'FORBIDDEN',
         404: 'NOT_FOUND',
         409: 'CONFLICT',
-        413: 'VALIDATION_FAILED',
+        413: 'PAYLOAD_TOO_LARGE',
         429: 'RATE_LIMITED',
       };
       return {

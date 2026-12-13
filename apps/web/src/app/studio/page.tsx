@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { PLATFORM_SCOPE, studioScopes } from "@/components/studio";
 import { useApp } from "@/components/app-provider";
 import { TrackMetaFields } from "@/components/track-meta";
 import { Badge, ErrorBox, Field, LTextInput, Loading, cleanLText, useAction, useLoad } from "@/components/ui";
@@ -19,31 +20,29 @@ import type {
   TrackStatus,
 } from "@/lib/types";
 
-const PLATFORM = "platform";
-
 export default function StudioPage() {
-  const { t, me } = useApp();
-  if (me === undefined) return <Loading />;
-  if (me === null) return <p className="alert error">{t("err_session")}</p>;
-
-  const scopes = [
-    ...me.institutions
-      .filter((i) => i.roles.some((r) => r !== "learner"))
-      .map((i) => ({ id: i.institution.id, name: i.institution.name })),
-    ...(me.isPlatformAdmin ? [{ id: PLATFORM, name: t("platform_catalog") }] : []),
-  ];
-  if (!scopes.length) return <p className="alert error">{t("err_forbidden")}</p>;
-  return <Studio scopes={scopes} />;
+  // useSearchParams needs a Suspense boundary so the page can still be pre-rendered.
+  return (
+    <Suspense fallback={<Loading />}>
+      <Studio />
+    </Suspense>
+  );
 }
 
-function Studio({ scopes }: { scopes: { id: string; name: string }[] }) {
-  const { t, locale } = useApp();
-  const [scope, setScope] = useState(scopes[0].id);
+function Studio() {
+  const { t, locale, me } = useApp();
+  const router = useRouter();
+  const params = useSearchParams();
+  // StudioGuard (layout) guarantees a signed-in user with at least one scope.
+  const scopes = studioScopes(me!, t("platform_catalog"));
+  const requested = params.get("scope");
+  const scope = scopes.some((s) => s.id === requested) ? requested! : scopes[0].id;
+  const setScope = (id: string) => router.replace(`/studio?scope=${encodeURIComponent(id)}`);
   const [status, setStatus] = useState<TrackStatus | "">("");
   const [creating, setCreating] = useState(false);
-  const institutionId = scope === PLATFORM ? undefined : scope;
+  const institutionId = scope === PLATFORM_SCOPE ? undefined : scope;
   const { data, error } = useLoad(
-    (signal) => api<Page<TrackListItem>>(`/tracks/manage${qs({ institutionId, status, limit: 100 })}`, { signal }),
+    (signal) => api<Page<TrackListItem>>(`/tracks/manage${qs({ institutionId, status, limit: 50 })}`, { signal }),
     [scope, status],
   );
 

@@ -103,6 +103,8 @@ export class CurriculumService {
     const trackId = await this.access.trackIdOfProject(projectId);
     await this.prisma.$transaction(async (tx) => {
       await this.access.lockForEdit(tx, trackId, user);
+      // Draft versions go with their steps (published ones are immutable and block deletion).
+      await tx.stepVersion.deleteMany({ where: { step: { projectId }, publishedAt: null } });
       await tx.project.delete({ where: { id: projectId } });
     });
   }
@@ -172,6 +174,7 @@ export class CurriculumService {
     const { trackId } = await this.access.trackIdOfStep(stepId);
     await this.prisma.$transaction(async (tx) => {
       await this.access.lockForEdit(tx, trackId, user);
+      await tx.stepVersion.deleteMany({ where: { stepId, publishedAt: null } });
       await tx.step.delete({ where: { id: stepId } });
     });
   }

@@ -1,3 +1,5 @@
+import type { StepDefinition } from "@stepwise/schema";
+
 /** Shapes returned by the Stepwise API (/api/v1). Kept by hand; the API is the source of truth. */
 
 export type Locale = "en" | "ur";
@@ -487,4 +489,35 @@ export interface LearnerEvidence {
     }[];
   }[];
   assessments: { score: number | null; late: boolean; submittedAt: string | null; assessment: { kind: AssessmentKind } }[];
+}
+
+// ───────────── Studio (Phase 7a) ─────────────
+
+export type { StepDefinition };
+
+export interface StudioStepVersion {
+  id: string;
+  version: number;
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+/** GET /studio/steps/:stepId */
+export interface StudioStepOverview {
+  track: { id: string; title: LText; status: TrackStatus; revision: number; institutionId: string | null };
+  project: { id: string; title: LText; position: number };
+  step: { id: string; position: number; title: LText; aiGenerated: boolean; humanReviewed: boolean };
+  versions: StudioStepVersion[];
+  currentPublishedVersionId: string | null;
+  /** Newest version. A draft may be incomplete: `issues` lists what blocks publishing. */
+  latest: {
+    versionId: string;
+    published: boolean;
+    definition: unknown;
+    issues: { path: string; message: string }[];
+  } | null;
+  rubrics: { id: string; title: LText; version: number }[];
+  /** The track is a draft, so its steps can be edited. */
+  editable: boolean;
+  can: { edit: true; publish: boolean };
 }

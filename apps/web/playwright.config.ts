@@ -1,16 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = Number(process.env.WEB_PORT ?? 3001);
+const port = Number(process.env.WEB_PORT ?? 3101);
 
 /**
- * Browser tests. Run `pnpm build` first: global setup starts `next start` on WEB_PORT (default 3001)
- * and stops it afterwards. Set PLAYWRIGHT_BASE_URL to test a server that is already running.
- * Smoke tests need only the web app; flows that sign in also need the API.
+ * Browser tests against the real stack and the TEST database (see e2e/global-setup.ts).
+ * Run `pnpm build` first. Web on WEB_PORT (default 3101), API on E2E_API_PORT (default 3100),
+ * so a development server on 3000/3001 can keep running.
  */
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
-  fullyParallel: true,
+  // Signed-in tests share one seeded database; run files in parallel, tests within a file in order.
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",

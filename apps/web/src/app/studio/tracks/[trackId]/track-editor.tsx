@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/app-provider";
-import { StepForm } from "@/components/step-form";
+import { Crumbs, studioHome } from "@/components/studio";
 import { TrackMetaFields } from "@/components/track-meta";
 import { Badge, ErrorBox, Field, LTextInput, Loading, cleanLText, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -42,7 +42,7 @@ export function TrackEditor({ trackId }: { trackId: string }) {
 
   return (
     <section>
-      <Link href="/studio">← {t("studio")}</Link>
+      <Crumbs items={[{ label: t("studio"), href: studioHome(track.institutionId) }, { label: pick(track.title, locale) }]} />
       <h1>{pick(track.title, locale)}</h1>
       <div className="row">
         <Badge kind={track.status}>{t(`status_${track.status}`)}</Badge>
@@ -373,7 +373,6 @@ function ProjectCard({
   const { t, locale } = useApp();
   const action = useAction();
   const [editing, setEditing] = useState(false);
-  const [stepForm, setStepForm] = useState<StaffStep | "new" | null>(null);
   const last = index === track.projects.length - 1;
 
   const reorderProjects = (dir: -1 | 1) =>
@@ -432,49 +431,23 @@ function ProjectCard({
       <p className="muted">{pick(project.goal, locale)}</p>
       <ErrorBox error={action.error} />
       <ol className="list">
-        {project.steps.map((s, i) =>
-          stepForm !== null && stepForm !== "new" && stepForm.id === s.id ? (
-            <li key={s.id}>
-              <StepForm
-                projectId={project.id}
-                step={s}
-                requireUr={false}
-                onCancel={() => setStepForm(null)}
-                onDone={() => {
-                  setStepForm(null);
-                  onChanged();
-                }}
-              />
-            </li>
-          ) : (
-            <StepRow
-              key={s.id}
-              step={s}
-              index={i}
-              project={project}
-              editable={editable}
-              onEdit={() => setStepForm(s)}
-              onChanged={onChanged}
-            />
-          ),
-        )}
-      </ol>
-      {editable &&
-        (stepForm === "new" ? (
-          <StepForm
-            projectId={project.id}
-            requireUr={false}
-            onCancel={() => setStepForm(null)}
-            onDone={() => {
-              setStepForm(null);
-              onChanged();
-            }}
+        {project.steps.map((s, i) => (
+          <StepRow
+            key={s.id}
+            step={s}
+            index={i}
+            project={project}
+            trackId={track.id}
+            editable={editable}
+            onChanged={onChanged}
           />
-        ) : (
-          <button className="secondary small" onClick={() => setStepForm("new")}>
-            {t("add_step")}
-          </button>
         ))}
+      </ol>
+      {editable && (
+        <Link className="button secondary small" href={`/studio/tracks/${track.id}/projects/${project.id}/steps/new`}>
+          {t("add_step")}
+        </Link>
+      )}
     </div>
   );
 }
@@ -483,15 +456,15 @@ function StepRow({
   step,
   index,
   project,
+  trackId,
   editable,
-  onEdit,
   onChanged,
 }: {
   step: StaffStep;
   index: number;
   project: Project;
+  trackId: string;
   editable: boolean;
-  onEdit: () => void;
   onChanged: () => void;
 }) {
   const { t, locale } = useApp();
@@ -515,6 +488,9 @@ function StepRow({
           <Badge kind={needsReview ? "ai" : "ok"}>{needsReview ? t("ai_generated") : t("reviewed")}</Badge>
         )}
         <span className="spacer" />
+        <Link className="small" href={`/studio/tracks/${trackId}/steps/${step.id}`}>
+          {t("open_editor")}
+        </Link>
         {editable && (
           <>
             {needsReview && (
@@ -537,9 +513,6 @@ function StepRow({
               onClick={() => call(`/projects/${project.id}/steps/order`, "PUT", { ids: moved(project.steps, index, 1) })}
             >
               ↓
-            </button>
-            <button className="secondary small" onClick={onEdit}>
-              {t("edit")}
             </button>
             <button
               className="danger small"

@@ -60,6 +60,14 @@ export const MESSAGES = {
     en: 'An institution must keep at least one admin.',
     ur: 'ادارے میں کم از کم ایک ایڈمن ہونا ضروری ہے۔',
   },
+  STEP_VERSION_CONFLICT: {
+    en: 'Someone else saved this step after you opened it. Reload to see their changes.',
+    ur: 'آپ کے کھولنے کے بعد کسی اور نے یہ قدم محفوظ کیا۔ ان کی تبدیلیاں دیکھنے کے لیے صفحہ دوبارہ لوڈ کریں۔',
+  },
+  PAYLOAD_TOO_LARGE: {
+    en: 'This is too large to save. Shorten some texts or remove items.',
+    ur: 'یہ محفوظ کرنے کے لیے بہت بڑا ہے۔ کچھ متن مختصر کریں یا آئٹمز ہٹائیں۔',
+  },
   CONTENT_LOCKED: {
     en: 'Only draft content can be edited. Create a new revision to make changes.',
     ur: 'صرف ڈرافٹ میں ترمیم ہو سکتی ہے۔ تبدیلی کے لیے نیا ورژن بنائیں۔',
