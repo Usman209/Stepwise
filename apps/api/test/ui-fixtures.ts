@@ -8,6 +8,7 @@
 import 'reflect-metadata';
 import * as argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { Rubric } from '@stepwise/schema';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { stepCreateData } from '../src/content/curriculum.service';
 import type { CreateStepDto } from '../src/content/dto/content.dto';
@@ -66,6 +67,24 @@ async function main() {
     } as unknown as CreateStepDto;
     const legacyStep = await prisma.step.create({ data: stepCreateData(legacy, project.id, 0, false) });
 
+    // A rubric of this track, for binding written answers to (7a.4).
+    const rubric = await prisma.rubric.create({ data: { trackId } });
+    await prisma.rubricVersion.create({
+      data: {
+        rubricId: rubric.id,
+        version: 1,
+        createdById: teacher.id,
+        definition: Rubric.parse({
+          id: rubric.id,
+          title: t('Explaining your page'),
+          criteria: [
+            { id: 'clarity', label: t('Clear explanation'), maxPoints: 4, guidance: t('A newcomer could follow it.') },
+            { id: 'accuracy', label: t('Correct terms'), maxPoints: 6, guidance: t('Uses HTML terms correctly.') },
+          ],
+        }),
+      },
+    });
+
     console.log(
       JSON.stringify({
         password: PASSWORD,
@@ -74,6 +93,7 @@ async function main() {
         trackId,
         projectId: project.id,
         legacyStepId: legacyStep.id,
+        rubricId: rubric.id,
       }),
     );
   } finally {

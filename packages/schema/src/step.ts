@@ -16,6 +16,26 @@ export const STEP_TYPES = ['practice', 'graded', 'no_ai_test'] as const;
 export const DIFFICULTIES = ['beginner', 'intermediate', 'advanced'] as const;
 /** Learner AI assistant per step: full help (practice), hints only (graded), off (no-AI tests). */
 export const AI_MODES = ['practice_full', 'graded_hint', 'disabled'] as const;
+
+/** Why an AI mode is not allowed for a step; the editor uses the same rule to grey options out. */
+export type AiModeBlock =
+  'graded_no_full_help' | 'no_ai_test_only_off' | 'ai_auto_pass_needs_full_help';
+export const AI_MODE_BLOCK_MESSAGES: Record<AiModeBlock, string> = {
+  graded_no_full_help: 'Graded steps allow hints only ("graded_hint") or no AI ("disabled")',
+  no_ai_test_only_off: 'No-AI tests must have aiMode "disabled"',
+  ai_auto_pass_needs_full_help: 'AI auto-pass needs aiMode "practice_full"',
+};
+
+/** Null if `mode` is allowed for a step of this type and pass rule, else the reason it is not. */
+export function aiModeBlock(
+  mode: (typeof AI_MODES)[number],
+  step: { type: (typeof STEP_TYPES)[number]; aiAutoPass: boolean },
+): AiModeBlock | null {
+  if (step.type === 'no_ai_test') return mode === 'disabled' ? null : 'no_ai_test_only_off';
+  if (step.type === 'graded' && mode === 'practice_full') return 'graded_no_full_help';
+  if (step.aiAutoPass && mode !== 'practice_full') return 'ai_auto_pass_needs_full_help';
+  return null;
+}
 /** L1 free/local · L2 open-source stand-in for a paid tool · L3 learner's own free cloud account · L4 walkthrough only. */
 export const TOOL_LEVELS = ['L1', 'L2', 'L3', 'L4'] as const;
 
@@ -187,17 +207,13 @@ function crossCheck(step: StepShape, ctx: z.RefinementCtx) {
     // Locked decision: AI auto-pass only on practice steps with full AI help.
     if (step.type !== 'practice')
       issue(rulePath('ai_auto'), 'AI auto-pass is allowed on practice steps only');
-    if (step.aiMode !== 'practice_full')
-      issue(['aiMode'], 'AI auto-pass needs aiMode "practice_full"');
   }
   if ((kinds.has('ai_auto') || kinds.has('peers')) && !step.rubricId) {
     issue(['rubricId'], 'Peer and AI review score against a rubric: set rubricId');
   }
-  if (step.type === 'graded' && step.aiMode === 'practice_full') {
-    issue(['aiMode'], 'Graded steps allow hints only ("graded_hint") or no AI ("disabled")');
-  }
+  const aiBlocked = aiModeBlock(step.aiMode, { type: step.type, aiAutoPass: kinds.has('ai_auto') });
+  if (aiBlocked) issue(['aiMode'], AI_MODE_BLOCK_MESSAGES[aiBlocked]);
   if (step.type === 'no_ai_test') {
-    if (step.aiMode !== 'disabled') issue(['aiMode'], 'No-AI tests must have aiMode "disabled"');
     // Locked decision: no-AI steps need a teacher's final approval.
     if (!kinds.has('teacher'))
       issue(

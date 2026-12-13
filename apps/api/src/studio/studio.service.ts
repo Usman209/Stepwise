@@ -44,8 +44,13 @@ export interface StudioStepOverview {
     definition: unknown;
     issues: DefinitionIssue[];
   } | null;
-  /** Rubrics of this track a step can be bound to. */
-  rubrics: { id: string; title: L; version: number }[];
+  /** Rubrics of this track a step can be bound to, with their criteria for a preview. */
+  rubrics: {
+    id: string;
+    title: L;
+    version: number;
+    criteria: { id: string; label: L; maxPoints: number }[];
+  }[];
   /** Question pools a quiz can draw from: the track's institution's, then the platform's. */
   pools: PoolSummary[];
   /** The track is a draft and the caller may edit it. */
@@ -162,6 +167,18 @@ export class StudioService {
         can: { edit: true, publish: access.canApprove },
       };
     });
+  }
+
+  /** What the editor needs to build a new step in this track: its rubrics and the pickable pools. */
+  async editorContext(
+    trackId: string,
+    user: AuthUser,
+  ): Promise<Pick<StudioStepOverview, 'rubrics' | 'pools'>> {
+    const access = await this.access.requireEdit(trackId, user);
+    return this.prisma.withTenant(access.track.institutionId, async (tx) => ({
+      rubrics: await this.trackRubrics(tx, trackId),
+      pools: await this.bank.pickable(tx, access.track.institutionId),
+    }));
   }
 
   /**
@@ -321,11 +338,22 @@ export class StudioService {
     });
     return rows
       .filter((r) => r.versions.length)
-      .map((r) => ({
-        id: r.id,
-        title: (r.versions[0].definition as { title?: L }).title ?? { en: '' },
-        version: r.versions[0].version,
-      }));
+      .map((r) => {
+        const def = r.versions[0].definition as {
+          title?: L;
+          criteria?: { id: string; label: L; maxPoints: number }[];
+        };
+        return {
+          id: r.id,
+          title: def.title ?? { en: '' },
+          version: r.versions[0].version,
+          criteria: (def.criteria ?? []).map((c) => ({
+            id: c.id,
+            label: c.label,
+            maxPoints: c.maxPoints,
+          })),
+        };
+      });
   }
 
   /**

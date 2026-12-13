@@ -8,6 +8,7 @@ export interface Fixtures {
   trackId: string;
   projectId: string;
   legacyStepId: string;
+  rubricId: string;
 }
 export const fx = (): Fixtures => JSON.parse(process.env.E2E_FIXTURES ?? "null") as Fixtures;
 export const fullStack = !!process.env.E2E_FIXTURES;

@@ -146,3 +146,11 @@ blockquote { margin: 0.75rem 0; padding: 0.5rem 0.75rem; border-inline-start: 3p
 .summary { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1rem; margin: 0; }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; }
+
+/* step editor: AI mode choices and rubric preview (7a.4) */
+.choice { display: flex; flex-direction: column; gap: .15rem; margin: .35rem 0; }
+.choice .hint { margin-inline-start: 1.6rem; }
+.rubric-preview { border-collapse: collapse; width: 100%; max-width: 32rem; }
+.rubric-preview caption { text-align: start; padding-bottom: .25rem; }
+.rubric-preview td { border-top: 1px solid var(--line); padding: .3rem .5rem; }
+.rubric-preview td.num { text-align: end; white-space: nowrap; }

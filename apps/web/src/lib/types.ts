@@ -516,7 +516,8 @@ export interface StudioStepOverview {
     definition: unknown;
     issues: { path: string; message: string }[];
   } | null;
-  rubrics: { id: string; title: LText; version: number }[];
+  /** Rubrics of the track, with criteria for a preview. */
+  rubrics: { id: string; title: LText; version: number; criteria: { id: string; label: LText; maxPoints: number }[] }[];
   /** Question pools a quiz can draw from: the institution's, then the platform's. */
   pools: PoolSummary[];
   /** The track is a draft, so its steps can be edited. */

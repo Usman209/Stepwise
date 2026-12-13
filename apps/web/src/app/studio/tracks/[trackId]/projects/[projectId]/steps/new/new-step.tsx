@@ -7,9 +7,9 @@ import { starterDraft, type Draft } from "@/components/step-editor/model";
 import { saveQuestionToPool } from "@/components/step-editor/quiz";
 import { Crumbs, poolsHome, studioHome } from "@/components/studio";
 import { ErrorBox, Loading, useAction, useLoad } from "@/components/ui";
-import { api, qs } from "@/lib/api";
+import { api } from "@/lib/api";
 import { pick } from "@/lib/i18n";
-import type { OutlineTrack, PoolSummary, StaffTrack, StudioStepOverview } from "@/lib/types";
+import type { OutlineTrack, StaffTrack, StudioStepOverview } from "@/lib/types";
 
 /** A new step: the same typed form, starting from a sensible draft. Saving creates the step. */
 export function NewStep({ trackId, projectId }: { trackId: string; projectId: string }) {
@@ -20,14 +20,13 @@ export function NewStep({ trackId, projectId }: { trackId: string; projectId: st
     (signal) => api<StaffTrack | OutlineTrack>(`/tracks/${encodeURIComponent(trackId)}`, { signal }),
     [trackId],
   );
-  const institutionId = track?.institutionId;
-  // The scope's own pools (the step page also lists platform pools once the step exists).
-  const { data: pools } = useLoad(
+  // Rubrics and question pools this track's steps can use.
+  const { data: context, error: contextError } = useLoad(
     (signal) =>
-      institutionId === undefined
-        ? Promise.resolve([] as PoolSummary[])
-        : api<PoolSummary[]>(`/studio/pools${qs({ institutionId: institutionId ?? undefined })}`, { signal }),
-    [institutionId],
+      api<Pick<StudioStepOverview, "rubrics" | "pools">>(`/studio/tracks/${encodeURIComponent(trackId)}/editor-context`, {
+        signal,
+      }),
+    [trackId],
   );
   if (error) return <ErrorBox error={error} />;
   if (!track) return <Loading />;
@@ -35,6 +34,8 @@ export function NewStep({ trackId, projectId }: { trackId: string; projectId: st
   const project = track.projects.find((p) => p.id === projectId);
   if (!project) return <p className="alert error">{t("err_not_found")}</p>;
   if (track.status !== "draft") return <p className="alert info">{t("step_locked")}</p>;
+  if (contextError) return <ErrorBox error={contextError} />;
+  if (!context) return <Loading />;
 
   const onSave = async (definition: Draft) => {
     const created = await save.run(() =>
@@ -61,9 +62,9 @@ export function NewStep({ trackId, projectId }: { trackId: string; projectId: st
       <h1>{t("new_step")}</h1>
       <StepEditor
         initial={starterDraft(track.level)}
-        rubrics={[]}
+        rubrics={context.rubrics}
         bank={{
-          pools: pools ?? [],
+          pools: context.pools,
           scopeId: track.institutionId,
           manageHref: poolsHome(track.institutionId),
           saveToBank: saveQuestionToPool,

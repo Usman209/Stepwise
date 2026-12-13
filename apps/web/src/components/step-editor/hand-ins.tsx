@@ -77,8 +77,8 @@ function HandInEditor({ path }: { path: Path }) {
       )}
       {type === "short_written" && (
         <div className="grid2">
-          <NumberField path={[...path, "minWords"]} label={t("min_words")} min={0} max={2000} />
-          <NumberField path={[...path, "maxWords"]} label={t("max_words")} min={1} max={2000} />
+          <NumberField path={[...path, "minWords"]} label={t("min_words")} hint={t("written_min_words_hint")} min={0} max={2000} />
+          <NumberField path={[...path, "maxWords"]} label={t("max_words")} hint={t("written_max_words_hint")} min={1} max={2000} />
         </div>
       )}
       {type === "link" && (
@@ -224,7 +224,8 @@ function CheckEditor({ path, handIn }: { path: Path; handIn?: Draft }) {
     case "short_written":
       return (
         <div className="stack">
-          <NumberField path={[...path, "minWords"]} label={t("min_words")} min={1} max={2000} optional />
+          <p className="hint">{t("written_check_intro")}</p>
+          <NumberField path={[...path, "minWords"]} label={t("check_min_words")} hint={t("check_min_words_hint")} min={1} max={2000} optional />
           <StringTerms path={[...path, "mustMention"]} label={t("must_mention")} />
         </div>
       );

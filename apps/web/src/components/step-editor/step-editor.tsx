@@ -1,12 +1,12 @@
 "use client";
 
-import { AI_MODES, DIFFICULTIES, STEP_TYPES, TOOL_LEVELS } from "@stepwise/schema";
+import { AI_MODES, DIFFICULTIES, STEP_TYPES, TOOL_LEVELS, aiModeBlock } from "@stepwise/schema";
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-provider";
 import { ErrorBox } from "@/components/ui";
 import type { ApiError } from "@/lib/api";
 import type { MessageKey } from "@/lib/i18n";
-import type { LText } from "@/lib/types";
+import type { StudioStepOverview } from "@/lib/types";
 import {
   CheckboxField,
   Ctx,
@@ -18,6 +18,7 @@ import {
   StringListField,
   TextField,
   useEditor,
+  useField,
   useEnumLabel,
 } from "./fields";
 import { CheckList, HandInList } from "./hand-ins";
@@ -28,7 +29,7 @@ export interface EditorProps {
   initial: Draft;
   /** Problems the server knows about that the schema cannot see (e.g. a rubric from another track). */
   serverIssues?: { path: string; message: string }[];
-  rubrics: { id: string; title: LText; version: number }[];
+  rubrics: StudioStepOverview["rubrics"];
   /** Question banks quizzes can draw from (7a.3). */
   bank?: BankContext;
   disabled?: boolean;
@@ -149,6 +150,8 @@ function Basics() {
             set(["assessmentKey"], undefined);
           }
           if (v === "practice" && draft.aiMode === "disabled") set(["aiMode"], "practice_full");
+          // Graded steps never get full AI help: step down to hints.
+          if (v === "graded" && draft.aiMode === "practice_full") set(["aiMode"], "graded_hint");
         }}
       />
       <SelectField
@@ -185,7 +188,7 @@ function ruleDefaults(kind: RuleKind): Draft {
 
 /** Who decides a pass (one rule, or several that must all agree), the rubric and AI help. */
 function PassAndAi({ rubrics }: { rubrics: EditorProps["rubrics"] }) {
-  const { t, locale } = useApp();
+  const { t } = useApp();
   const label = useEnumLabel();
   const { draft, set, disabled } = useEditor();
   const rule = asObject(draft.passRule);
@@ -229,22 +232,8 @@ function PassAndAi({ rubrics }: { rubrics: EditorProps["rubrics"] }) {
         <Issues path={["passRule"]} deep />
       </fieldset>
 
-      <SelectField
-        path={["rubricId"]}
-        label={t("rubric")}
-        hint={t("rubric_hint")}
-        empty={t("no_rubric")}
-        options={rubrics.map((r) => ({
-          value: r.id,
-          label: `${(locale === "ur" && r.title.ur) || r.title.en} · ${t("version_n", { n: r.version })}`,
-        }))}
-      />
-
-      <SelectField
-        path={["aiMode"]}
-        label={t("ai_mode")}
-        options={AI_MODES.map((v) => ({ value: v, label: label("ai_mode_", v) }))}
-      />
+      <RubricPicker rubrics={rubrics} needed={chosen.includes("peers") || chosen.includes("ai_auto")} />
+      <AiModePicker aiAutoPass={chosen.includes("ai_auto")} />
 
       {draft.type === "no_ai_test" && (
         <div className="grid2">
@@ -364,5 +353,79 @@ function IssueSummary({ issues }: { issues: Map<string, string[]> }) {
         )}
       </ul>
     </details>
+  );
+}
+
+/** How much AI help the learner gets on this step. Modes the step type or pass rule forbid are greyed out, with the reason. */
+function AiModePicker({ aiAutoPass }: { aiAutoPass: boolean }) {
+  const { t } = useApp();
+  const label = useEnumLabel();
+  const { draft, disabled } = useEditor();
+  const [mode, setMode] = useField<string>(["aiMode"]);
+  const type = STEP_TYPES.find((x) => x === draft.type);
+  return (
+    <fieldset className="field">
+      <legend className="label">{t("ai_mode")}</legend>
+      {AI_MODES.map((m) => {
+        const block = type ? aiModeBlock(m, { type, aiAutoPass }) : null;
+        return (
+          <div key={m} className="choice">
+            <label>
+              <input
+                type="radio"
+                name="aiMode"
+                value={m}
+                checked={mode === m}
+                disabled={disabled || (block !== null && mode !== m)}
+                onChange={() => setMode(m)}
+              />{" "}
+              <strong>{label("ai_mode_", m)}</strong>
+            </label>
+            <span className="hint">{block ? t(`ai_block_${block}` as MessageKey) : t(`ai_mode_${m}_hint` as MessageKey)}</span>
+          </div>
+        );
+      })}
+      <Issues path={["aiMode"]} />
+    </fieldset>
+  );
+}
+
+/** The rubric human and AI reviewers score against, with its criteria so the teacher sees what they bind. */
+function RubricPicker({ rubrics, needed }: { rubrics: EditorProps["rubrics"]; needed: boolean }) {
+  const { t, locale } = useApp();
+  const { draft } = useEditor();
+  const chosen = rubrics.find((r) => r.id === draft.rubricId);
+  const text = (l: { en: string; ur?: string }) => (locale === "ur" && l.ur) || l.en;
+  return (
+    <div className="stack">
+      {rubrics.length === 0 ? (
+        <div className="field">
+          <span className="label">{t("rubric")}</span>
+          <p className={needed ? "alert error" : "muted"}>{t("no_rubrics_in_track")}</p>
+          <Issues path={["rubricId"]} />
+        </div>
+      ) : (
+        <SelectField
+          path={["rubricId"]}
+          label={t("rubric")}
+          hint={needed ? t("rubric_needed_hint") : t("rubric_hint")}
+          empty={t("no_rubric")}
+          options={rubrics.map((r) => ({ value: r.id, label: `${text(r.title)} · ${t("version_n", { n: r.version })}` }))}
+        />
+      )}
+      {chosen && (
+        <table className="rubric-preview">
+          <caption className="muted small">{t("rubric_preview", { n: chosen.criteria.reduce((s, c) => s + c.maxPoints, 0) })}</caption>
+          <tbody>
+            {chosen.criteria.map((c) => (
+              <tr key={c.id}>
+                <td>{text(c.label)}</td>
+                <td className="num">{t("points_n", { n: c.maxPoints })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

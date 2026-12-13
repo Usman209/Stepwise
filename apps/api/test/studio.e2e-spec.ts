@@ -133,6 +133,7 @@ describe('Studio API (7a.1 shell, 7a.2 drafts)', () => {
       liveStep: live.stepId,
       liveStepDraftTrack: draftWithLive.stepId,
       evidenceStep: evidence.stepId,
+      evidenceTrack: evidence.trackId,
     });
   });
 
@@ -378,6 +379,22 @@ describe('Studio API (7a.1 shell, 7a.2 drafts)', () => {
         passRule: { kind: 'peers', requiredApprovals: 1 },
       });
       expect(res.body.latest.issues).toEqual([]);
+      // The rubric comes with its criteria, for the editor's preview (7a.4).
+      expect(res.body.rubrics[0].criteria).toEqual([
+        expect.objectContaining({ label: expect.any(Object), maxPoints: expect.any(Number) }),
+      ]);
+    });
+
+    it("gives a new step's editor the track's rubrics and pools (editors only)", async () => {
+      const url = `/api/v1/studio/tracks/${id.evidenceTrack}/editor-context`;
+      const res = await ctx.http().get(url).set(bearer(tok.author)).expect(200);
+      expect(res.body.rubrics).toEqual([
+        expect.objectContaining({ version: 1, criteria: expect.any(Array) }),
+      ]);
+      expect(res.body.pools).toEqual([]);
+      await ctx.http().get(url).set(bearer(tok.learner)).expect(404);
+      await ctx.http().get(url).set(bearer(tok.otherTeacher)).expect(404);
+      await ctx.http().get(url).expect(401);
     });
   });
 });

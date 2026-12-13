@@ -41,6 +41,14 @@ export class StudioController {
     return this.studio.stepOverview(stepId, user);
   }
 
+  @Get('tracks/:trackId/editor-context')
+  @ApiOperation({
+    summary: 'Rubrics and question pools a new step of this track can use (editors only)',
+  })
+  editorContext(@Param('trackId', ParseUUIDPipe) trackId: string, @CurrentUser() user: AuthUser) {
+    return this.studio.editorContext(trackId, user);
+  }
+
   @Put('steps/:stepId/draft')
   @ApiOperation({ summary: 'Save the step draft (idempotent; 409 if someone saved in between)' })
   saveDraft(
