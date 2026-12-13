@@ -44,7 +44,7 @@ function Members({ base }: { base: string }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const { error, reload } = useLoad(
     async (signal) => {
-      const page = await api<Page<Member>>(`${base}/members${qs({ role, limit: 100 })}`, { signal });
+      const page = await api<Page<Member>>(`${base}/members${qs({ role, limit: 50 })}`, { signal });
       setRows(page.items);
       setCursor(page.nextCursor);
       return page;
@@ -90,7 +90,7 @@ function Members({ base }: { base: string }) {
           disabled={more.busy}
           onClick={() =>
             void more.run(async () => {
-              const page = await api<Page<Member>>(`${base}/members${qs({ role, limit: 100, cursor })}`);
+              const page = await api<Page<Member>>(`${base}/members${qs({ role, limit: 50, cursor })}`);
               setRows((r) => [...r, ...page.items]);
               setCursor(page.nextCursor);
             })

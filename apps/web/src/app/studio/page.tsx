@@ -42,7 +42,7 @@ function Studio() {
   const [creating, setCreating] = useState(false);
   const institutionId = scope === PLATFORM_SCOPE ? undefined : scope;
   const { data, error } = useLoad(
-    (signal) => api<Page<TrackListItem>>(`/tracks/manage${qs({ institutionId, status, limit: 100 })}`, { signal }),
+    (signal) => api<Page<TrackListItem>>(`/tracks/manage${qs({ institutionId, status, limit: 50 })}`, { signal }),
     [scope, status],
   );
 

@@ -1,38 +1,78 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 
 /**
- * Starts the built app with `next start` for the browser tests, unless PLAYWRIGHT_BASE_URL points
- * at a running one. It spawns node directly (no shell), so teardown stops exactly that process;
- * Playwright's own webServer leaves `next` orphaned or slow to stop on Windows.
+ * Browser tests run the real stack against the TEST database (never the development one):
+ *  1. apps/api `test/ui-fixtures.ts` resets the test database and seeds users and a draft track;
+ *  2. the built API on E2E_API_PORT (default 3100);
+ *  3. the built web app on WEB_PORT (default 3101), pointed at that API.
+ * Run `pnpm build` first. Processes are spawned with node directly (no shell), so teardown stops
+ * exactly them. Set PLAYWRIGHT_BASE_URL to test a running server instead (signed-in tests skip).
  */
 export default async function globalSetup() {
   if (process.env.PLAYWRIGHT_BASE_URL) return;
-  const port = Number(process.env.WEB_PORT ?? 3001);
-  const url = `http://localhost:${port}/login`;
-  if (await responds(url)) throw new Error(`Port ${port} is already in use; stop that server or set PLAYWRIGHT_BASE_URL`);
+  const webPort = Number(process.env.WEB_PORT ?? 3101);
+  const apiPort = Number(process.env.E2E_API_PORT ?? 3100);
+  const apiDir = path.join(__dirname, "..", "..", "api");
+  const webDir = path.join(__dirname, "..");
+  const tsx = path.join(apiDir, "node_modules", "tsx", "dist", "cli.mjs");
 
-  const nextBin = path.join(__dirname, "..", "node_modules", "next", "dist", "bin", "next");
-  const server = spawn(process.execPath, [nextBin, "start", "-p", String(port)], {
-    cwd: path.join(__dirname, ".."),
-    stdio: "ignore",
-  });
-  const exited = new Promise<void>((resolve) => server.once("exit", () => resolve()));
-
-  const deadline = Date.now() + 60_000;
-  while (!(await responds(url))) {
-    if (server.exitCode !== null) throw new Error("next start exited; run `pnpm build` first");
-    if (Date.now() > deadline) {
-      server.kill();
-      throw new Error(`next start did not answer on ${url} within 60 s`);
+  for (const port of [apiPort, webPort]) {
+    if (await responds(`http://localhost:${port}/`)) {
+      throw new Error(`Port ${port} is already in use; stop that server or set WEB_PORT / E2E_API_PORT`);
     }
-    await new Promise((r) => setTimeout(r, 250));
   }
 
-  return async () => {
-    server.kill();
-    await exited;
+  const out = execFileSync(process.execPath, [tsx, "test/ui-fixtures.ts"], { cwd: apiDir, encoding: "utf8" });
+  // Read by the tests (workers inherit the environment set here).
+  process.env.E2E_FIXTURES = out.trim().split("\n").pop();
+
+  const started: ChildProcess[] = [];
+  const stop = async () => {
+    await Promise.all(
+      started.map(
+        (p) =>
+          new Promise<void>((resolve) => {
+            if (p.exitCode !== null) return resolve();
+            p.once("exit", () => resolve());
+            p.kill();
+          }),
+      ),
+    );
   };
+  try {
+    started.push(
+      spawn(process.execPath, [tsx, "test/ui-api.ts"], {
+        cwd: apiDir,
+        env: { ...process.env, E2E_API_PORT: String(apiPort) },
+        stdio: "ignore",
+      }),
+    );
+    await waitFor(`http://localhost:${apiPort}/api/v1/health`, started[0], "API (run `pnpm build` first)");
+
+    const nextBin = path.join(webDir, "node_modules", "next", "dist", "bin", "next");
+    started.push(
+      spawn(process.execPath, [nextBin, "start", "-p", String(webPort)], {
+        cwd: webDir,
+        env: { ...process.env, API_URL: `http://localhost:${apiPort}` },
+        stdio: "ignore",
+      }),
+    );
+    await waitFor(`http://localhost:${webPort}/login`, started[1], "next start (run `pnpm build` first)");
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+  return stop;
+}
+
+async function waitFor(url: string, proc: ChildProcess, what: string) {
+  const deadline = Date.now() + 60_000;
+  while (!(await responds(url))) {
+    if (proc.exitCode !== null) throw new Error(`${what} exited`);
+    if (Date.now() > deadline) throw new Error(`${what} did not answer on ${url} within 60 s`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
 }
 
 async function responds(url: string): Promise<boolean> {

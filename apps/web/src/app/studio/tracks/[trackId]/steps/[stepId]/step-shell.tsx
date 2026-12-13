@@ -1,26 +1,44 @@
 "use client";
 
+import { StepDefinition as StepSchema } from "@stepwise/schema";
+import { useState } from "react";
 import { useApp } from "@/components/app-provider";
+import { StepEditor } from "@/components/step-editor/step-editor";
+import type { Draft } from "@/components/step-editor/model";
 import { Crumbs, studioHome } from "@/components/studio";
-import { Badge, ErrorBox, Loading, useLoad } from "@/components/ui";
+import { Badge, ErrorBox, Loading, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { pick, type MessageKey } from "@/lib/i18n";
 import type { StepDefinition, StudioStepOverview } from "@/lib/types";
 
-/**
- * Step editor shell (7a.1): where the step sits, what it currently is, and its versions.
- * The typed editor form replaces the summary in 7a.2.
- */
+/** Step editor page: the typed form for draft tracks, a read-only summary for locked ones. */
 export function StepShell({ trackId, stepId }: { trackId: string; stepId: string }) {
   const { t, locale } = useApp();
-  const { data, error } = useLoad(
-    (signal) => api<StudioStepOverview>(`/studio/steps/${encodeURIComponent(stepId)}`, { signal }),
-    [stepId],
-  );
+  const url = `/studio/steps/${encodeURIComponent(stepId)}`;
+  const { data, error, setData } = useLoad((signal) => api<StudioStepOverview>(url, { signal }), [url]);
+  const save = useAction();
+  const start = useAction();
+  // The newest version this editor is based on (set on load and after each save): a save
+  // from an older base is refused with 409, so two editors never overwrite each other silently.
+  const [savedBase, setSavedBase] = useState<string | null | undefined>(undefined);
+
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
-  // A step id from another track in the URL: send the user to the right place rather than mislabel it.
+  // A step id from another track in the URL: say so rather than mislabel it.
   if (data.track.id !== trackId) return <p className="alert error">{t("err_not_found")}</p>;
+
+  const base = savedBase === undefined ? (data.latest?.versionId ?? null) : savedBase;
+  const onSave = async (definition: Draft) => {
+    const next = await save.run(() =>
+      api<StudioStepOverview>(`${url}/draft`, { method: "PUT", body: { baseVersionId: base, definition } }),
+    );
+    if (!next) return false;
+    setSavedBase(next.latest?.versionId ?? null);
+    setData(next);
+    return true;
+  };
+
+  const published = data.latest?.published ? StepSchema.safeParse(data.latest.definition) : null;
 
   return (
     <section>
@@ -36,6 +54,14 @@ export function StepShell({ trackId, stepId }: { trackId: string; stepId: string
       <div className="row">
         <Badge kind={data.track.status}>{t(`status_${data.track.status}`)}</Badge>
         <Badge>{t("revision", { n: data.track.revision })}</Badge>
+        {data.latest && (
+          <Badge kind={data.latest.published ? "published" : undefined}>
+            {t("version_n", {
+              n: data.versions.find((v) => v.id === data.latest!.versionId)?.version ?? 1,
+            })}{" "}
+            · {data.latest.published ? t("status_published") : t("status_draft")}
+          </Badge>
+        )}
         {data.step.aiGenerated && (
           <Badge kind={data.step.humanReviewed ? "ok" : "ai"}>
             {data.step.humanReviewed ? t("reviewed") : t("ai_generated")}
@@ -43,14 +69,44 @@ export function StepShell({ trackId, stepId }: { trackId: string; stepId: string
         )}
       </div>
       {!data.can.publish && <p className="alert info">{t("publish_needs_approver")}</p>}
-      <p className="alert info">{t("editor_next")}</p>
 
-      <h2>{t("step_summary")}</h2>
-      {data.latest ? <Summary def={data.latest.definition} /> : <p className="muted">{t("no_versions")}</p>}
+      {!data.editable && <p className="alert info">{t("step_locked")}</p>}
+
+      {data.editable && !data.latest && (
+        <div className="card">
+          <p>{t("start_from_current_intro")}</p>
+          <ErrorBox error={start.error} />
+          <button
+            disabled={start.busy}
+            onClick={() =>
+              void start.run(async () => {
+                const next = await api<StudioStepOverview>(`${url}/draft/from-legacy`, { method: "POST" });
+                setSavedBase(next.latest?.versionId ?? null);
+                setData(next);
+              })
+            }
+          >
+            {t("start_from_current")}
+          </button>
+        </div>
+      )}
+
+      {data.editable && data.latest && (
+        <StepEditor
+          initial={data.latest.definition as Draft}
+          serverIssues={data.latest.issues}
+          rubrics={data.rubrics}
+          saving={save.busy}
+          error={save.error}
+          onSave={onSave}
+        />
+      )}
+
+      {!data.editable && published?.success && <Summary def={published.data} />}
 
       <h2>{t("versions")}</h2>
       {data.versions.length === 0 ? (
-        <p className="muted">{t("none")}</p>
+        <p className="muted">{t("no_versions")}</p>
       ) : (
         <ul className="list card">
           {data.versions.map((v) => (
@@ -63,7 +119,9 @@ export function StepShell({ trackId, stepId }: { trackId: string; stepId: string
               ) : (
                 <Badge>{t("version_unpublished")}</Badge>
               )}
-              <span className="muted">{new Date(v.publishedAt ?? v.createdAt).toLocaleDateString(locale === "ur" ? "ur-PK" : "en-GB")}</span>
+              <span className="muted">
+                {new Date(v.publishedAt ?? v.createdAt).toLocaleDateString(locale === "ur" ? "ur-PK" : "en-GB")}
+              </span>
             </li>
           ))}
         </ul>
@@ -76,15 +134,18 @@ function Summary({ def }: { def: StepDefinition }) {
   const { t } = useApp();
   const rule = def.passRule.kind === "combined" ? def.passRule.all.map((r) => r.kind) : [def.passRule.kind];
   return (
-    <dl className="card summary">
-      <dt>{t("step_type")}</dt>
-      <dd>{t(`step_type_${def.type}` as MessageKey)}</dd>
-      <dt>{t("ai_mode")}</dt>
-      <dd>{t(`ai_mode_${def.aiMode}` as MessageKey)}</dd>
-      <dt>{t("hand_ins")}</dt>
-      <dd>{def.handIn.map((h) => t(`handin_${h.type}` as MessageKey)).join(" · ")}</dd>
-      <dt>{t("pass_rule")}</dt>
-      <dd>{rule.map((k) => t(`pass_${k}` as MessageKey)).join(" + ")}</dd>
-    </dl>
+    <>
+      <h2>{t("step_summary")}</h2>
+      <dl className="card summary">
+        <dt>{t("step_type")}</dt>
+        <dd>{t(`step_type_${def.type}` as MessageKey)}</dd>
+        <dt>{t("ai_mode")}</dt>
+        <dd>{t(`ai_mode_${def.aiMode}` as MessageKey)}</dd>
+        <dt>{t("hand_ins")}</dt>
+        <dd>{def.handIn.map((h) => t(`handin_${h.type}` as MessageKey)).join(" · ")}</dd>
+        <dt>{t("pass_rule")}</dt>
+        <dd>{rule.map((k) => t(`pass_${k}` as MessageKey)).join(" + ")}</dd>
+      </dl>
+    </>
   );
 }

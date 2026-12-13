@@ -509,6 +509,15 @@ export interface StudioStepOverview {
   step: { id: string; position: number; title: LText; aiGenerated: boolean; humanReviewed: boolean };
   versions: StudioStepVersion[];
   currentPublishedVersionId: string | null;
-  latest: { versionId: string; definition: StepDefinition } | null;
+  /** Newest version. A draft may be incomplete: `issues` lists what blocks publishing. */
+  latest: {
+    versionId: string;
+    published: boolean;
+    definition: unknown;
+    issues: { path: string; message: string }[];
+  } | null;
+  rubrics: { id: string; title: LText; version: number }[];
+  /** The track is a draft, so its steps can be edited. */
+  editable: boolean;
   can: { edit: true; publish: boolean };
 }

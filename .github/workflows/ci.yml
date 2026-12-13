@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:18
@@ -46,6 +46,10 @@ jobs:
       - run: pnpm --filter @stepwise/api run test:cov
       - run: pnpm --filter @stepwise/api run test:e2e
       - run: pnpm --filter @stepwise/schema --filter @stepwise/api run build
+      # Browser tests run the real API (built above) and the web app against the TEST database.
+      - run: pnpm --filter @stepwise/web run build
+      - run: pnpm --filter @stepwise/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @stepwise/web run test:ui
 
   web:
     runs-on: ubuntu-latest
@@ -60,9 +64,6 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @stepwise/web...
       - run: pnpm --filter @stepwise/web run lint
       - run: pnpm --filter @stepwise/web run typecheck
-      - run: pnpm --filter @stepwise/web run build
-      - run: pnpm --filter @stepwise/web exec playwright install --with-deps chromium
-      - run: pnpm --filter @stepwise/web run test:ui
 
   docker:
     runs-on: ubuntu-latest
