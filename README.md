@@ -133,6 +133,57 @@ Run them in `apps/api`, or from the root with `pnpm --filter @stepwise/api run <
   - `DELETE /me` needs your password, or the phrase `DELETE MY ACCOUNT` for Google-only accounts. It deletes enrollments and everything under them (progress, attempts, AI messages, submissions, tests, certificates), memberships and tokens, then anonymises the user row. Platform admins must hand over first.
 - **Retention:** runs daily in the worker, or in the single process when there's no Redis. It deletes AI messages older than `AI_MESSAGE_RETENTION_DAYS`, refresh tokens expired over 30 days ago, and expired join-code hashes.
 
+## Tenancy and versions (Phase 7.0)
+
+- **Tenants are institutions.** Tenant-owned rows carry `tenantId`; `NULL` means the platform catalog or a self-learner. Users have no tenant: membership decides it.
+- **Row-level security** protects `step_versions`, `rubrics`, `rubric_versions`, `step_submissions`, `submission_attempts`, `decisions`, `submission_check_runs`, `ai_calls` and `audit_logs`. Run tenant work through `prisma.withTenant(tenantId, tx => ...)`: it switches the transaction to the restricted role `stepwise_app` and sets `app.tenant_id`, so even raw SQL sees only that tenant's rows (plus read-only platform content).
+- **The database enforces:**
+  - `tenantId` matches the parent row;
+  - published step versions are immutable;
+  - pinning a rubric version locks it;
+  - a submission's pinned versions never change;
+  - decisions are append-only;
+  - attempts are never overwritten.
+
+  Account erasure may delete decisions and attempts after `set_config('app.erasure', 'on', true)`.
+- **Reversible migrations:** from this migration on, each one ships a `down.sql`. `test/migrations.e2e-spec.ts` applies, reverts and re-applies them in a scratch database.
+- **Production:** the API should log in as `stepwise_app` (`ALTER ROLE stepwise_app LOGIN PASSWORD ...`), keeping the owner login for migrations only. Then no query can switch back to the owner role.
+
+## Submission lifecycle (Phase 7.0.5)
+
+`SubmissionService` (in `apps/api/src/submissions`) is the only code that changes a submission's state:
+
+```
+in_progress → submitted → evaluating → passed | changes_requested | failed_checks
+changes_requested | failed_checks → submitted        (new attempt, by the learner)
+changes_requested | failed_checks → under_appeal     (learner appeals)
+passed → under_appeal                                (teacher disputes a pass)
+under_appeal → passed | overridden | changes_requested (teacher only; overridden is final)
+```
+
+- **Who decides:**
+  - The learner hands in and appeals.
+  - The system starts checking and records failed checks. It passes a step only when the pass rule is `automatic`.
+  - A teacher can always decide.
+  - Peers decide only on peer-reviewed steps without a teacher.
+  - AI passes only practice steps with `ai_auto`, and only when the institution allows it.
+- **Each transition** writes a `decisions` row and an audit entry with before and after states. Handing in adds an attempt.
+- **Retries:** repeating the same transition returns the original decision.
+- **Errors:** `ILLEGAL_TRANSITION`, `TRANSITION_NOT_ALLOWED`, `SUBMISSION_STATE_CHANGED`, `INVALID_SNAPSHOT`, `INVALID_RUBRIC_SCORES` and `REASON_REQUIRED`.
+
+## Hand-in snapshots (Phase 7.0.7)
+
+`SnapshotBuilder` (in `apps/api/src/snapshots`) freezes what a learner hands in. Reviewers, checks and appeals read the snapshot, never live state.
+
+- **Input:** `HandInAnswers` from `@stepwise/schema` (shared with the web app). The builder checks it against the step's hand-ins and lists every problem at once, before any external call.
+- **Per hand-in type:**
+  - Multiple choice: the selected option ids, in the step's order.
+  - Written text and pasted output: normalized (Unicode NFC, `\n` line endings), then hashed with SHA-256.
+  - GitHub: commit SHA, tree SHA and push time of the step's branch. The push time comes from GitHub's push activity, not from the commit date. The repo must be public. Wrong links or branches are the learner's to fix; GitHub outages or a push not yet visible ask them to retry.
+  - Files: must be in the learner's own upload area. Each file is streamed once for its SHA-256 and size, and its kind is detected from magic bytes, never from the name. Text must be valid UTF-8 without NUL bytes.
+  - Links: recorded as `blocked`. In Phase 0 no link is fetched; the real fetcher will use the SSRF-safe client.
+- **Deterministic:** the same answers, external facts and clock always give the same snapshot, in whatever order answers or files arrive.
+
 ## Web app (apps/web)
 
 Next.js 16 (App Router) on port 3001. Plain CSS with no UI library or web fonts, built mobile-first for slow connections. Supports English and Urdu (RTL).

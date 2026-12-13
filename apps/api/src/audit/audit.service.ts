@@ -9,6 +9,10 @@ export interface AuditEntry {
   subjectId?: string | null;
   meta?: Prisma.InputJsonValue; // ids and enum values only, never personal data
   requestId?: string;
+  /** Tenant of the subject (required inside withTenant: row-level security checks it). */
+  tenantId?: string | null;
+  before?: Prisma.InputJsonValue;
+  after?: Prisma.InputJsonValue;
 }
 
 /** Append-only audit trail. No update or delete methods on purpose. */
@@ -25,6 +29,9 @@ export class AuditService {
         subjectId: entry.subjectId ?? null,
         meta: entry.meta,
         requestId: entry.requestId,
+        tenantId: entry.tenantId ?? null,
+        before: entry.before,
+        after: entry.after,
       },
     });
   }

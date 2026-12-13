@@ -9,7 +9,9 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/api/package.json apps/api/prisma.config.ts apps/api/
 COPY apps/api/prisma apps/api/prisma
-RUN pnpm install --frozen-lockfile --filter @stepwise/api
+# Shared schema package: built by its prepare script during install.
+COPY packages/schema packages/schema
+RUN pnpm install --frozen-lockfile --filter "@stepwise/api..."
 COPY apps/api/tsconfig.json apps/api/tsconfig.build.json apps/api/nest-cli.json apps/api/
 COPY apps/api/src apps/api/src
 RUN pnpm --filter @stepwise/api run build
@@ -21,7 +23,7 @@ CMD ["node_modules/.bin/prisma", "migrate", "deploy"]
 
 # ---- prod-deps: drop dev dependencies (the Prisma client is already compiled into dist) ----
 FROM build AS prod-deps
-RUN pnpm install --frozen-lockfile --prod --filter @stepwise/api --ignore-scripts
+RUN pnpm install --frozen-lockfile --prod --filter "@stepwise/api..." --ignore-scripts
 
 # ---- runtime: compiled app + production deps only, non-root ----
 FROM node:22-slim AS runtime
@@ -29,6 +31,9 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=node:node /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=prod-deps --chown=node:node /app/packages/schema/node_modules ./packages/schema/node_modules
+COPY --from=build --chown=node:node /app/packages/schema/package.json ./packages/schema/package.json
+COPY --from=build --chown=node:node /app/packages/schema/dist ./packages/schema/dist
 COPY --from=build --chown=node:node /app/apps/api/dist ./apps/api/dist
 COPY --chown=node:node apps/api/package.json ./apps/api/
 WORKDIR /app/apps/api

@@ -183,6 +183,43 @@ describe('parseStep: invalid configs reject with the field path', () => {
       (s) => s.passRule.all.push({ kind: 'teacher' }),
       'passRule.all.2.kind',
     ],
+    ['hints out of level order', beginnerStep, (s) => s.hints.reverse(), 'hints.1.level'],
+    ['hint level 4', beginnerStep, (s) => (s.hints[0].level = 4), 'hints.0.level'],
+    ['maxHints above 5', beginnerStep, (s) => (s.maxHints = 6), 'maxHints'],
+    [
+      'planted problem as plain text',
+      intermediateStep,
+      (s) => (s.plantedProblems[0] = { en: 'x' }),
+      'plantedProblems.0',
+    ],
+    [
+      'assessment key outside a no-AI test',
+      beginnerStep,
+      (s) => (s.assessmentKey = 'some-test'),
+      'assessmentKey',
+    ],
+    ['bad assessment key', advancedStep, (s) => (s.assessmentKey = 'Bad Key'), 'assessmentKey'],
+    [
+      'L3 tool notes without a no-card option',
+      intermediateStep,
+      (s) => {
+        s.toolLevel = 'L3';
+        delete s.toolNotes.noCardOption;
+      },
+      'toolNotes',
+    ],
+    [
+      'walkthrough over plain http',
+      intermediateStep,
+      (s) => (s.toolNotes.walkthroughUrl = 'http://example.com/video'),
+      'toolNotes.walkthroughUrl',
+    ],
+    [
+      'one-character solution marker',
+      advancedStep,
+      (s) => (s.solutionMarkers = ['x']),
+      'solutionMarkers.0',
+    ],
   ])('%s → %s', (_name, step, change, path) => {
     expect(issuePaths(edit(step, change))).toContain(path);
   });

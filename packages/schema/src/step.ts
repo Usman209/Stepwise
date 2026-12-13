@@ -19,6 +19,33 @@ export const AI_MODES = ['practice_full', 'graded_hint', 'disabled'] as const;
 /** L1 free/local · L2 open-source stand-in for a paid tool · L3 learner's own free cloud account · L4 walkthrough only. */
 export const TOOL_LEVELS = ['L1', 'L2', 'L3', 'L4'] as const;
 
+/** A deliberate fault the learner must find and fix. */
+export const PlantedProblem = z.strictObject({
+  title: LocalizedShort,
+  /** What the learner will see (error message, broken behaviour). */
+  symptom: LocalizedMedium,
+  /** Why this happens in real jobs. */
+  realWorldContext: LocalizedMedium,
+});
+
+/** 1 nudge, 2 direction, 3 near-solution (never the full answer). */
+export const Hint = z.strictObject({
+  level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  text: LocalizedMedium,
+});
+
+/** Tool guidance; L3 (learner's own cloud account) needs safety rules and a no-card path. */
+export const ToolNotes = z.strictObject({
+  freeAlternative: LocalizedMedium.optional(),
+  paidEquivalent: LocalizedMedium.optional(),
+  safetyRules: z.array(LocalizedMedium).max(10).optional(),
+  noCardOption: LocalizedMedium.optional(),
+  walkthroughUrl: z
+    .url({ protocol: /^https$/ })
+    .max(2_000)
+    .optional(),
+});
+
 const StepShape = z.strictObject({
   schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
   id: Id,
@@ -35,16 +62,24 @@ const StepShape = z.strictObject({
   timeLimitMinutes: z.int().min(5).max(240).optional(),
   estimatedMinutes: z.int().min(1).max(600).optional(),
   toolLevel: z.enum(TOOL_LEVELS).optional(),
+  toolNotes: ToolNotes.optional(),
+  /** Links a no-AI test step to its individual assessment. */
+  assessmentKey: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{1,79}$/, 'Use lowercase letters, digits and "-"')
+    .optional(),
 
   // Teaching content carried over from the existing step template.
   /** Deliberate faults the learner must find and fix (0-2). */
-  plantedProblems: z.array(LocalizedMedium).max(2).default([]),
-  /** Hint ladder, revealed one at a time after an attempt. */
-  hints: z.array(LocalizedMedium).max(5).default([]),
+  plantedProblems: z.array(PlantedProblem).max(2).default([]),
+  /** Hint ladder, ordered by level, revealed one at a time after an attempt. */
+  hints: z.array(Hint).max(5).default([]),
+  /** Most hints a learner may use on this step. */
+  maxHints: z.int().min(0).max(5).default(3),
   /** Explanation unlocked after the step is passed. */
   why: LocalizedText.optional(),
   /** Teacher-only strings that give the answer away. Never shown to learners or sent to AI. */
-  solutionMarkers: z.array(z.string().trim().min(3).max(500)).max(50).default([]),
+  solutionMarkers: z.array(z.string().trim().min(2).max(500)).max(50).default([]),
 });
 
 type StepShape = z.infer<typeof StepShape>;
@@ -171,8 +206,22 @@ function crossCheck(step: StepShape, ctx: z.RefinementCtx) {
       );
     if (step.timeLimitMinutes === undefined)
       issue(['timeLimitMinutes'], 'No-AI tests need a time limit');
-  } else if (step.timeLimitMinutes !== undefined) {
-    issue(['timeLimitMinutes'], 'Only no-AI tests have a time limit');
+  } else {
+    if (step.timeLimitMinutes !== undefined)
+      issue(['timeLimitMinutes'], 'Only no-AI tests have a time limit');
+    if (step.assessmentKey !== undefined)
+      issue(['assessmentKey'], 'Only no-AI tests link to an assessment');
+  }
+  step.hints.forEach((h, i) => {
+    if (i > 0 && h.level < step.hints[i - 1].level)
+      issue(['hints', i, 'level'], 'Hints must be ordered by level');
+  });
+  if (
+    step.toolLevel === 'L3' &&
+    step.toolNotes &&
+    (!step.toolNotes.safetyRules?.length || !step.toolNotes.noCardOption)
+  ) {
+    issue(['toolNotes'], 'L3 steps need safety rules and a no-card option');
   }
 }
 
