@@ -2,6 +2,7 @@ export * from './common';
 export * from './hand-in';
 export * from './hand-in-answer';
 export * from './check';
+export * from './link-check';
 export * from './pass-rule';
 export * from './step';
 export * from './rubric';

@@ -39,17 +39,34 @@ export const ShortWrittenCheck = z
     message: 'Set minWords or mustMention',
   });
 
+/** Dot path into a JSON response: keys and array indexes, e.g. "status" or "data.items.0.id". */
+export const JsonPath = z
+  .string()
+  .max(200)
+  .regex(
+    /^[A-Za-z_][\w-]*(\.([A-Za-z_][\w-]*|\d+))*$/,
+    'Use a dot path like "status" or "data.items.0.id"',
+  );
+
+/** A JSON value a field must equal: text, a number, true/false or null (no objects or arrays). */
+export const JsonScalar = z.union([z.string().max(200), z.number(), z.boolean(), z.null()]);
+
 export const LinkCheck = z.strictObject({
   ...base,
   type: z.literal('link'),
   expectStatus: z.int().min(100).max(599).default(200),
   /** Text the response body must contain (first 64 KB checked). */
   bodyContains: z.string().min(1).max(200).optional(),
+  /** The response must be JSON with this field equal to this value. */
+  jsonField: z.strictObject({ path: JsonPath, equals: JsonScalar }).optional(),
+  /** The response must arrive within this many milliseconds. */
+  maxResponseMs: z.int().min(100).max(30_000).optional(),
   path: z
     .string()
     .regex(/^\/[\w\-./]{0,199}$/, 'Must start with "/"')
     .optional(),
 });
+export type LinkCheck = z.infer<typeof LinkCheck>;
 
 const RepoPath = z
   .string()

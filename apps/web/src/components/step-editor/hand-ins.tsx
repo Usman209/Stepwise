@@ -1,6 +1,7 @@
 "use client";
 
 import { FILE_KINDS, HAND_IN_TYPES, MAX_UPLOAD_BYTES, type HandInType } from "@stepwise/schema";
+import { useId, useState } from "react";
 import { useApp } from "@/components/app-provider";
 import {
   CheckboxField,
@@ -233,10 +234,21 @@ function CheckEditor({ path, handIn }: { path: Path; handIn?: Draft }) {
       return (
         <div className="stack">
           <div className="grid2">
-            <NumberField path={[...path, "expectStatus"]} label={t("expect_status")} min={100} max={599} />
+            <NumberField path={[...path, "expectStatus"]} label={t("expect_status")} hint={t("expect_status_hint")} min={100} max={599} />
             <TextField path={[...path, "path"]} label={t("check_path")} max={200} placeholder="/health" />
           </div>
-          <TextField path={[...path, "bodyContains"]} label={t("body_contains")} max={200} />
+          <TextField path={[...path, "bodyContains"]} label={t("body_contains")} hint={t("body_contains_hint")} max={200} />
+          <JsonFieldEditor path={[...path, "jsonField"]} />
+          <NumberField
+            path={[...path, "maxResponseMs"]}
+            label={t("max_response_seconds")}
+            hint={t("max_response_seconds_hint")}
+            min={0.1}
+            max={30}
+            step={0.1}
+            scale={1000}
+            optional
+          />
         </div>
       );
     case "github_repo":
@@ -381,5 +393,67 @@ function AnswerKey({ path, handIn }: { path: Path; handIn?: Draft }) {
         );
       })}
     </div>
+  );
+}
+
+type ValueKind = "text" | "number" | "true" | "false" | "null";
+const kindOf = (v: unknown): ValueKind =>
+  typeof v === "number" ? "number" : v === true ? "true" : v === false ? "false" : v === null ? "null" : "text";
+const valueFor: Record<ValueKind, unknown> = { text: "", number: 0, true: true, false: false, null: null };
+
+/** "The response is JSON and this field equals this value": a dot path plus a typed value, never raw JSON. */
+function JsonFieldEditor({ path }: { path: Path }) {
+  const { t } = useApp();
+  const { draft, set, disabled } = useEditor();
+  const toggleId = useId();
+  const kindId = useId();
+  const field = getIn(draft, path) as Draft | undefined;
+  // Kept apart from the value: clearing a number must not turn the field into text.
+  const [picked, setPicked] = useState<ValueKind | null>(field && field.equals !== undefined ? kindOf(field.equals) : null);
+  const kind = field && field.equals !== undefined ? kindOf(field.equals) : (picked ?? "text");
+  return (
+    <fieldset className="card subtle">
+      <legend className="label">{t("json_field")}</legend>
+      <div className="field checkbox">
+        <label htmlFor={toggleId}>
+          <input
+            id={toggleId}
+            type="checkbox"
+            checked={!!field}
+            disabled={disabled}
+            onChange={(e) => set(path, e.target.checked ? { path: "status", equals: "ok" } : undefined)}
+          />{" "}
+          {t("json_field_toggle")}
+        </label>
+        <span className="hint">{t("json_field_hint")}</span>
+      </div>
+      {field && (
+        <div className="grid2">
+          <TextField path={[...path, "path"]} label={t("json_path")} hint={t("json_path_hint")} max={200} placeholder="data.items.0.id" optional={false} />
+          <div className="field">
+            <label className="label" htmlFor={kindId}>
+              {t("json_value_kind")}
+            </label>
+            <select id={kindId} value={kind} disabled={disabled} onChange={(e) => {
+                const next = e.target.value as ValueKind;
+                setPicked(next);
+                set([...path, "equals"], valueFor[next]);
+              }}
+            >
+              {(["text", "number", "true", "false", "null"] as const).map((k) => (
+                <option key={k} value={k}>
+                  {t(`json_kind_${k}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {kind === "text" && <TextField path={[...path, "equals"]} label={t("json_value")} max={200} optional={false} />}
+          {kind === "number" && (
+            <NumberField path={[...path, "equals"]} label={t("json_value")} min={-1e12} max={1e12} step={0.000001} />
+          )}
+        </div>
+      )}
+      <Issues path={path} />
+    </fieldset>
   );
 }

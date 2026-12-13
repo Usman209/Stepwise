@@ -11,10 +11,10 @@ test.skip(!fullStack, "needs the full stack (global setup); not available with P
 test.describe.configure({ mode: "serial" });
 
 const noJson = async (page: Page) => {
-  // No free-text JSON anywhere in the main flow.
+  // No free-text JSON anywhere in the main flow: nothing to type a JSON document into.
+  // (Labels may say "JSON": a link check can test a field of a JSON response, via typed fields.)
   const values = await page.locator("textarea").evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value));
   for (const v of values) expect(v).not.toMatch(/^\s*[{[]/);
-  await expect(page.getByText(/JSON/)).toHaveCount(0);
 };
 
 test("a learner never sees the studio", async ({ page }) => {
