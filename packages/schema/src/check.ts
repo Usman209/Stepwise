@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Key, LocalizedMedium } from './common';
 import { FILE_KINDS } from './hand-in';
+import { BranchName, NamePattern, RepoPath } from './github';
 
 /*
  * Automatic checks. Each one targets a hand-in of the same type (`handInId`) and holds the rule
@@ -68,27 +69,42 @@ export const LinkCheck = z.strictObject({
 });
 export type LinkCheck = z.infer<typeof LinkCheck>;
 
-const RepoPath = z
-  .string()
-  .regex(/^[\w\-.][\w\-./]{0,199}$/, 'Must be a relative path inside the repo');
-
 export const GithubRule = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('repo_exists') }),
   z.strictObject({ kind: z.literal('file_exists'), path: RepoPath }),
   z.strictObject({ kind: z.literal('file_absent'), path: RepoPath }),
+  /** The file exists and contains this exact text (first 64 KB checked). */
+  z.strictObject({
+    kind: z.literal('file_contains'),
+    path: RepoPath,
+    text: z.string().min(1).max(200),
+  }),
   z.strictObject({
     kind: z.literal('workflow_passed'),
     workflowFile: z
       .string()
       .regex(/^\.github\/workflows\/[\w\-.]+\.ya?ml$/, 'Expected .github/workflows/<name>.yml'),
   }),
+  /** A pull request into this branch (default: the hand-in's branch) was merged after the step started. */
+  z.strictObject({ kind: z.literal('pr_merged'), into: BranchName.optional() }),
+  /** A tag exists; with a pattern, one whose name matches it (e.g. "v1.*"). */
+  z.strictObject({ kind: z.literal('tag_exists'), pattern: NamePattern.optional() }),
 ]);
+export const GITHUB_RULE_KINDS = [
+  'repo_exists',
+  'file_exists',
+  'file_absent',
+  'file_contains',
+  'workflow_passed',
+  'pr_merged',
+  'tag_exists',
+] as const satisfies readonly GithubRule['kind'][];
 export type GithubRule = z.infer<typeof GithubRule>;
 
 export const GithubRepoCheck = z.strictObject({
   ...base,
   type: z.literal('github_repo'),
-  rules: z.array(GithubRule).min(1).max(10),
+  rules: z.array(GithubRule).min(1).max(20),
   /** The pinned commit must have been pushed after the learner started the step (push time, not author date). */
   requirePushAfterStepStart: z.boolean().default(true),
 });

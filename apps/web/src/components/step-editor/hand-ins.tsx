@@ -1,6 +1,6 @@
 "use client";
 
-import { FILE_KINDS, HAND_IN_TYPES, MAX_UPLOAD_BYTES, type HandInType } from "@stepwise/schema";
+import { FILE_KINDS, GITHUB_RULE_KINDS, HAND_IN_TYPES, MAX_UPLOAD_BYTES, type HandInType } from "@stepwise/schema";
 import { useId, useState } from "react";
 import { useApp } from "@/components/app-provider";
 import {
@@ -87,7 +87,24 @@ function HandInEditor({ path }: { path: Path }) {
       )}
       {type === "github_repo" && (
         <>
-          <TextField path={[...path, "branch"]} label={t("branch")} max={100} placeholder="main" optional={false} />
+          <div className="grid2">
+            <TextField path={[...path, "branch"]} label={t("branch")} max={100} placeholder="main" optional={false} />
+            <TextField path={[...path, "folder"]} label={t("repo_folder")} hint={t("repo_folder_hint")} max={200} placeholder="site" />
+            <TextField
+              path={[...path, "templateRepo"]}
+              label={t("template_repo")}
+              hint={t("template_repo_hint")}
+              max={140}
+              placeholder="stepwise-org/starter-site"
+            />
+            <TextField
+              path={[...path, "repoNamePattern"]}
+              label={t("repo_name_pattern")}
+              hint={t("repo_name_pattern_hint")}
+              max={100}
+              placeholder="stepwise-*"
+            />
+          </div>
           <p className="hint">{t("public_repos_only")}</p>
         </>
       )}
@@ -257,11 +274,11 @@ function CheckEditor({ path, handIn }: { path: Path; handIn?: Draft }) {
           <ListField
             path={[...path, "rules"]}
             label={t("github_rules")}
-            max={10}
+            max={20}
             min={1}
             addLabel={t("add_rule")}
             make={() => ({ kind: "file_exists", path: "" })}
-            render={(rp) => <GithubRuleEditor path={rp} />}
+            render={(rp) => <GithubRuleEditor path={rp} handIn={handIn} />}
           />
           <CheckboxField path={[...path, "requirePushAfterStepStart"]} label={t("push_after_start")} />
         </div>
@@ -297,34 +314,45 @@ function StringTerms({ path, label }: { path: Path; label: string }) {
   return <StringListField path={path} label={label} hint={t("terms_hint")} max={20} maxLength={200} optional />;
 }
 
-function GithubRuleEditor({ path }: { path: Path }) {
+function GithubRuleEditor({ path, handIn }: { path: Path; handIn?: Draft }) {
   const { t } = useApp();
   const label = useEnumLabel();
   const { draft, set } = useEditor();
   const kind = getIn(draft, [...path, "kind"]) as string | undefined;
-  const kinds = ["repo_exists", "file_exists", "file_absent", "workflow_passed"] as const;
+  const folder = typeof handIn?.folder === "string" && handIn.folder ? handIn.folder : undefined;
+  const branch = typeof handIn?.branch === "string" && handIn.branch ? handIn.branch : "main";
+  const pathHint = folder ? t("repo_path_in_folder", { folder }) : t("repo_path_hint");
+  const defaults: Record<string, Draft> = {
+    repo_exists: {},
+    file_exists: { path: "" },
+    file_absent: { path: "" },
+    file_contains: { path: "", text: "" },
+    workflow_passed: { workflowFile: ".github/workflows/ci.yml" },
+    pr_merged: {},
+    tag_exists: {},
+  };
   return (
     <div className="grid2">
       <SelectField
         path={[...path, "kind"]}
         label={t("rule")}
-        options={kinds.map((k) => ({ value: k, label: label("rule_", k) }))}
-        onPick={(k) =>
-          set(
-            path,
-            k === "repo_exists"
-              ? { kind: k }
-              : k === "workflow_passed"
-                ? { kind: k, workflowFile: ".github/workflows/ci.yml" }
-                : { kind: k, path: "" },
-          )
-        }
+        options={GITHUB_RULE_KINDS.map((k) => ({ value: k, label: label("rule_", k) }))}
+        onPick={(k) => k && set(path, { kind: k, ...defaults[k] })}
       />
-      {(kind === "file_exists" || kind === "file_absent") && (
-        <TextField path={[...path, "path"]} label={t("repo_path")} max={200} placeholder="server.js" optional={false} />
+      {(kind === "file_exists" || kind === "file_absent" || kind === "file_contains") && (
+        <TextField path={[...path, "path"]} label={t("repo_path")} hint={pathHint} max={200} placeholder="index.html" optional={false} />
+      )}
+      {kind === "file_contains" && (
+        <TextField path={[...path, "text"]} label={t("file_must_contain")} hint={t("file_must_contain_hint")} max={200} optional={false} />
       )}
       {kind === "workflow_passed" && (
         <TextField path={[...path, "workflowFile"]} label={t("workflow_file")} max={200} optional={false} />
+      )}
+      {kind === "pr_merged" && (
+        <TextField path={[...path, "into"]} label={t("pr_into_branch")} hint={t("pr_into_branch_hint", { branch })} max={100} placeholder={branch} />
+      )}
+      {kind === "tag_exists" && (
+        <TextField path={[...path, "pattern"]} label={t("tag_pattern")} hint={t("tag_pattern_hint")} max={100} placeholder="v1.*" />
       )}
     </div>
   );

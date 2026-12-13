@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Id, Key, LocalizedMedium, LocalizedShort, LocalizedText, flagDuplicates } from './common';
+import { BranchName, GithubRepoRef, NamePattern, RepoFolder } from './github';
 
 /*
  * What the learner hands in. Learner-visible: never put answers or solution text here
@@ -102,12 +103,15 @@ export const GithubRepoHandIn = z.strictObject({
   ...base,
   type: z.literal('github_repo'),
   /** Branch the learner pushes to; the commit is pinned when they click Check. */
-  branch: z
-    .string()
-    .regex(/^(?!-)[\w\-./]{1,100}$/, 'Invalid branch name')
-    .default('main'),
+  branch: BranchName.default('main'),
   /** Public repositories only for now (locked decision). */
   visibility: z.literal('public').default('public'),
+  /** Optional starter: learners create their repository from this template ("owner/name"). */
+  templateRepo: GithubRepoRef.optional(),
+  /** Optional rule for the repository's name, with "*" wildcards (e.g. "stepwise-*"); case-insensitive like GitHub. */
+  repoNamePattern: NamePattern.optional(),
+  /** Optional folder the project lives in; every file a check names is inside it. */
+  folder: RepoFolder.optional(),
 });
 
 /** File kinds a step may accept. The server checks magic bytes, not just the extension. */
