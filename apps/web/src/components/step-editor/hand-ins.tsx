@@ -16,6 +16,7 @@ import {
   useEnumLabel,
 } from "./fields";
 import { asArray, getIn, newCheck, newHandIn, nextOptionId, nextQuestionId, type Draft, type Path } from "./model";
+import { QuizSettings, SaveToBank } from "./quiz";
 
 const MB = 1024 * 1024;
 
@@ -68,7 +69,12 @@ function HandInEditor({ path }: { path: Path }) {
       </div>
       <LocalizedField path={[...path, "prompt"]} label={t("hand_in_prompt")} max={20000} multiline />
       <CheckboxField path={[...path, "required"]} label={t("required_hand_in")} />
-      {type === "multiple_choice" && <QuestionsEditor path={[...path, "questions"]} />}
+      {type === "multiple_choice" && (
+        <>
+          <QuizSettings path={path} />
+          <QuestionsEditor path={[...path, "questions"]} handInId={String(item.id ?? "")} fromBank={!!item.fromBank} />
+        </>
+      )}
       {type === "short_written" && (
         <div className="grid2">
           <NumberField path={[...path, "minWords"]} label={t("min_words")} min={0} max={2000} />
@@ -111,15 +117,16 @@ function HandInEditor({ path }: { path: Path }) {
   );
 }
 
-function QuestionsEditor({ path }: { path: Path }) {
+/** Fixed questions every learner gets. Optional when the quiz draws from a question bank. */
+function QuestionsEditor({ path, handInId, fromBank }: { path: Path; handInId: string; fromBank: boolean }) {
   const { t } = useApp();
   const { draft } = useEditor();
   return (
     <ListField
       path={path}
-      label={t("questions")}
+      label={fromBank ? t("fixed_questions") : t("questions")}
       max={20}
-      min={1}
+      min={fromBank ? 0 : 1}
       addLabel={t("add_question")}
       make={(qs) => ({
         id: nextQuestionId(qs.map((q) => String(q.id))),
@@ -143,6 +150,7 @@ function QuestionsEditor({ path }: { path: Path }) {
             render={(op) => <LocalizedField path={[...op, "label"]} label={t("option", { n: String(getIn(draft, [...op, "id"]) ?? "") })} max={200} />}
           />
           <CheckboxField path={[...qp, "multiSelect"]} label={t("multi_select")} />
+          <SaveToBank handInId={handInId} questionPath={qp} />
         </div>
       )}
     />

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Key, LocalizedMedium, LocalizedShort, LocalizedText, flagDuplicates } from './common';
+import { Id, Key, LocalizedMedium, LocalizedShort, LocalizedText, flagDuplicates } from './common';
 
 /*
  * What the learner hands in. Learner-visible: never put answers or solution text here
@@ -32,20 +32,49 @@ export const McQuestion = z
     ),
   );
 
+/** The most questions one quiz serves (fixed plus drawn from the bank). */
+export const MAX_QUIZ_QUESTIONS = 20;
+
+/** N questions drawn at random from a question pool, per learner (anti-cheat). */
+export const QuizDraw = z.strictObject({
+  poolId: Id,
+  count: z.int().min(1).max(MAX_QUIZ_QUESTIONS),
+});
+
 export const MultipleChoiceHandIn = z
   .strictObject({
     ...base,
     type: z.literal('multiple_choice'),
-    questions: z.array(McQuestion).min(1).max(20),
+    /** Fixed questions every learner gets. Their answer key is in the matching check. */
+    questions: z.array(McQuestion).max(MAX_QUIZ_QUESTIONS).default([]),
+    /** Extra questions drawn from a question bank pool; the bank holds their answer keys. */
+    fromBank: QuizDraw.optional(),
+    /** Show each question's options in a random order. */
+    shuffleOptions: z.boolean().default(false),
+    /** How many times a learner may submit the quiz. */
+    attemptsAllowed: z.int().min(1).max(10).default(1),
   })
-  .superRefine((h, ctx) =>
+  .superRefine((h, ctx) => {
     flagDuplicates(
       ctx,
       h.questions.map((q) => q.id),
       (i) => ['questions', i, 'id'],
       'question id',
-    ),
-  );
+    );
+    const total = h.questions.length + (h.fromBank?.count ?? 0);
+    if (total < 1)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['questions'],
+        message: 'Add a question or draw questions from the bank',
+      });
+    if (total > MAX_QUIZ_QUESTIONS)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fromBank', 'count'],
+        message: `At most ${MAX_QUIZ_QUESTIONS} questions in total`,
+      });
+  });
 
 export const ShortWrittenHandIn = z
   .strictObject({

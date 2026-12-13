@@ -22,12 +22,15 @@ import {
 } from "./fields";
 import { CheckList, HandInList } from "./hand-ins";
 import { asArray, asObject, getIn, setIn, validate, type Draft, type Path } from "./model";
+import { BankCtx, type BankContext } from "./quiz";
 
 export interface EditorProps {
   initial: Draft;
   /** Problems the server knows about that the schema cannot see (e.g. a rubric from another track). */
   serverIssues?: { path: string; message: string }[];
   rubrics: { id: string; title: LText; version: number }[];
+  /** Question banks quizzes can draw from (7a.3). */
+  bank?: BankContext;
   disabled?: boolean;
   saving: boolean;
   error: ApiError | null;
@@ -35,7 +38,7 @@ export interface EditorProps {
 }
 
 /** The typed step form: every StepDefinition field has a control, no JSON anywhere. */
-export function StepEditor({ initial, serverIssues = [], rubrics, disabled = false, saving, error, onSave }: EditorProps) {
+export function StepEditor({ initial, serverIssues = [], rubrics, bank, disabled = false, saving, error, onSave }: EditorProps) {
   const { t } = useApp();
   const [draft, setDraft] = useState<Draft>(initial);
   const [dirty, setDirty] = useState(false);
@@ -68,7 +71,10 @@ export function StepEditor({ initial, serverIssues = [], rubrics, disabled = fal
     [draft, issues, disabled],
   );
 
+  const bankCtx = useMemo<BankContext>(() => bank ?? { pools: [], scopeId: null, manageHref: "/studio/pools" }, [bank]);
+
   return (
+    <BankCtx.Provider value={bankCtx}>
     <Ctx.Provider value={ctx}>
       <form
         className="step-editor"
@@ -110,6 +116,7 @@ export function StepEditor({ initial, serverIssues = [], rubrics, disabled = fal
         </div>
       </form>
     </Ctx.Provider>
+    </BankCtx.Provider>
   );
 }
 

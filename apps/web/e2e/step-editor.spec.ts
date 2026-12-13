@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fx, fullStack, latest, signIn } from "./helpers";
 
 /*
  * 7a.2 acceptance in a real browser, against the real API and the TEST database:
@@ -6,35 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
  * round-trips through the shared zod schema (the API reports no issues for complete steps).
  */
 
-interface Fixtures {
-  password: string;
-  teacher: string;
-  learner: string;
-  trackId: string;
-  projectId: string;
-  legacyStepId: string;
-}
-const fx = (): Fixtures => JSON.parse(process.env.E2E_FIXTURES ?? "null") as Fixtures;
-
-test.skip(!process.env.E2E_FIXTURES, "needs the full stack (global setup); not available with PLAYWRIGHT_BASE_URL");
+test.skip(!fullStack, "needs the full stack (global setup); not available with PLAYWRIGHT_BASE_URL");
 test.describe.configure({ mode: "serial" });
-
-async function signIn(page: Page, email: string) {
-  await page.goto("/login");
-  await page.locator('input[type="email"]').fill(email);
-  await page.locator('input[type="password"]').fill(fx().password);
-  await page.locator('form button[type="submit"], form button:not([type])').first().click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
-}
-
-/** The step's newest version as the API stores it (read through the web app's own proxy). */
-async function latest(page: Page, stepId: string) {
-  const res = await page.request.get(`/bff/api/studio/steps/${stepId}`);
-  expect(res.ok()).toBe(true);
-  return (await res.json()) as {
-    latest: { definition: Record<string, unknown>; issues: { path: string }[]; published: boolean };
-  };
-}
 
 const noJson = async (page: Page) => {
   // No free-text JSON anywhere in the main flow.

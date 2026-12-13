@@ -5,6 +5,7 @@ export * from './check';
 export * from './pass-rule';
 export * from './step';
 export * from './rubric';
+export * from './question-bank';
 export * from './submission';
 export * from './errors';
 export * from './parse';

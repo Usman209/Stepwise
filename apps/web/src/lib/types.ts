@@ -1,4 +1,4 @@
-import type { StepDefinition } from "@stepwise/schema";
+import type { BankQuestion, StepDefinition } from "@stepwise/schema";
 
 /** Shapes returned by the Stepwise API (/api/v1). Kept by hand; the API is the source of truth. */
 
@@ -517,7 +517,23 @@ export interface StudioStepOverview {
     issues: { path: string; message: string }[];
   } | null;
   rubrics: { id: string; title: LText; version: number }[];
+  /** Question pools a quiz can draw from: the institution's, then the platform's. */
+  pools: PoolSummary[];
   /** The track is a draft, so its steps can be edited. */
   editable: boolean;
   can: { edit: true; publish: boolean };
+}
+
+/** A question bank pool (7a.3). */
+export interface PoolSummary {
+  id: string;
+  institutionId: string | null;
+  title: LText;
+  questionCount: number;
+  updatedAt: string;
+}
+
+/** A pool with its questions and answer keys (editors only). */
+export interface PoolDetail extends PoolSummary {
+  questions: { id: string; question: BankQuestion; updatedAt: string }[];
 }

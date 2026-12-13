@@ -19,7 +19,8 @@ export const McAnswer = z.strictObject({
 export const MultipleChoiceCheck = z.strictObject({
   ...base,
   type: z.literal('multiple_choice'),
-  answers: z.array(McAnswer).min(1).max(20),
+  /** Answer key for the hand-in's fixed questions (bank questions carry their own). */
+  answers: z.array(McAnswer).max(20),
   /** Fraction of questions that must be right (0-1). */
   passMark: z.number().min(0).max(1),
 });

@@ -10,6 +10,7 @@ import { createVersionFromLegacy, legacyFromRow } from '../content/legacy-versio
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { TenantTx } from '../prisma/tenant';
+import { PoolSummary, QuestionBankService } from './question-bank.service';
 
 type L = { en: string; ur?: string };
 
@@ -45,6 +46,8 @@ export interface StudioStepOverview {
   } | null;
   /** Rubrics of this track a step can be bound to. */
   rubrics: { id: string; title: L; version: number }[];
+  /** Question pools a quiz can draw from: the track's institution's, then the platform's. */
+  pools: PoolSummary[];
   /** The track is a draft and the caller may edit it. */
   editable: boolean;
   can: { edit: true; publish: boolean };
@@ -74,6 +77,7 @@ export class StudioService {
     private readonly prisma: PrismaService,
     private readonly access: ContentAccessService,
     private readonly audit: AuditService,
+    private readonly bank: QuestionBankService,
   ) {}
 
   async stepOverview(stepId: string, user: AuthUser): Promise<StudioStepOverview> {
@@ -122,6 +126,7 @@ export class StudioService {
       });
       if (!step) throw AppException.notFound();
       const newest = step.versions[0];
+      const pools = await this.bank.pickable(tx, access.track.institutionId);
       return {
         track: { ...step.project.track, title: step.project.track.title as L },
         project: {
@@ -148,10 +153,11 @@ export class StudioService {
               versionId: newest.id,
               published: newest.publishedAt !== null,
               definition: newest.definition,
-              issues: await this.issuesWithRubric(tx, trackId, newest.definition),
+              issues: await this.contextIssues(tx, trackId, newest.definition, pools),
             }
           : null,
         rubrics: await this.trackRubrics(tx, trackId),
+        pools,
         editable: isEditable(access.track.status),
         can: { edit: true, publish: access.canApprove },
       };
@@ -317,19 +323,42 @@ export class StudioService {
       .filter((r) => r.versions.length)
       .map((r) => ({
         id: r.id,
-        title: ((r.versions[0].definition as { title?: L }).title ?? { en: '' }),
+        title: (r.versions[0].definition as { title?: L }).title ?? { en: '' },
         version: r.versions[0].version,
       }));
   }
 
-  /** Schema problems plus one the schema cannot see: the rubric must belong to this track. */
-  private async issuesWithRubric(tx: TenantTx, trackId: string, definition: unknown) {
+  /**
+   * Schema problems plus those the schema cannot see: the rubric must belong to this track, and a
+   * quiz's question pool must be one this step can use, holding at least as many questions as it draws.
+   */
+  private async contextIssues(
+    tx: TenantTx,
+    trackId: string,
+    definition: unknown,
+    pools: PoolSummary[],
+  ) {
     const issues = definitionIssues(definition);
+    const has = (path: string) =>
+      issues.some((i) => i.path === path || i.path.startsWith(`${path}.`));
     const rubricId = (definition as { rubricId?: unknown } | null)?.rubricId;
-    if (typeof rubricId === 'string' && !issues.some((i) => i.path === 'rubricId')) {
+    if (typeof rubricId === 'string' && !has('rubricId')) {
       const found = await tx.rubric.count({ where: { id: rubricId, trackId } }).catch(() => 0);
       if (!found) issues.push({ path: 'rubricId', message: 'Pick a rubric from this track' });
     }
+    const handIn = (definition as { handIn?: unknown } | null)?.handIn;
+    (Array.isArray(handIn) ? (handIn as unknown[]) : []).forEach((h, i) => {
+      const draw = (h as { fromBank?: { poolId?: unknown; count?: unknown } } | null)?.fromBank;
+      const path = `handIn.${i}.fromBank`;
+      if (!draw || typeof draw.poolId !== 'string' || has(path)) return;
+      const pool = pools.find((p) => p.id === draw.poolId);
+      if (!pool) issues.push({ path: `${path}.poolId`, message: 'Pick a question pool' });
+      else if (typeof draw.count === 'number' && draw.count > pool.questionCount)
+        issues.push({
+          path: `${path}.count`,
+          message: `The pool has only ${pool.questionCount} question(s)`,
+        });
+    });
     return issues;
   }
 

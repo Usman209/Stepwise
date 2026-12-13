@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { PLATFORM_SCOPE, studioScopes } from "@/components/studio";
+import { PLATFORM_SCOPE, poolsHome, studioScopes } from "@/components/studio";
 import { useApp } from "@/components/app-provider";
 import { TrackMetaFields } from "@/components/track-meta";
 import { Badge, ErrorBox, Field, LTextInput, Loading, cleanLText, useAction, useLoad } from "@/components/ui";
@@ -50,6 +50,9 @@ function Studio() {
     <section>
       <h1>{t("studio")}</h1>
       <p className="muted">{t("studio_intro")}</p>
+      <p>
+        <Link href={poolsHome(institutionId ?? null)}>{t("question_banks")}</Link>
+      </p>
       <div className="grid2">
         <Field label={t("scope")}>
           <select value={scope} onChange={(e) => setScope(e.target.value)}>

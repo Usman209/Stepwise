@@ -4,11 +4,12 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/components/app-provider";
 import { StepEditor } from "@/components/step-editor/step-editor";
 import { starterDraft, type Draft } from "@/components/step-editor/model";
-import { Crumbs, studioHome } from "@/components/studio";
+import { saveQuestionToPool } from "@/components/step-editor/quiz";
+import { Crumbs, poolsHome, studioHome } from "@/components/studio";
 import { ErrorBox, Loading, useAction, useLoad } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, qs } from "@/lib/api";
 import { pick } from "@/lib/i18n";
-import type { OutlineTrack, StaffTrack, StudioStepOverview } from "@/lib/types";
+import type { OutlineTrack, PoolSummary, StaffTrack, StudioStepOverview } from "@/lib/types";
 
 /** A new step: the same typed form, starting from a sensible draft. Saving creates the step. */
 export function NewStep({ trackId, projectId }: { trackId: string; projectId: string }) {
@@ -18,6 +19,15 @@ export function NewStep({ trackId, projectId }: { trackId: string; projectId: st
   const { data: track, error } = useLoad(
     (signal) => api<StaffTrack | OutlineTrack>(`/tracks/${encodeURIComponent(trackId)}`, { signal }),
     [trackId],
+  );
+  const institutionId = track?.institutionId;
+  // The scope's own pools (the step page also lists platform pools once the step exists).
+  const { data: pools } = useLoad(
+    (signal) =>
+      institutionId === undefined
+        ? Promise.resolve([] as PoolSummary[])
+        : api<PoolSummary[]>(`/studio/pools${qs({ institutionId: institutionId ?? undefined })}`, { signal }),
+    [institutionId],
   );
   if (error) return <ErrorBox error={error} />;
   if (!track) return <Loading />;
@@ -49,7 +59,19 @@ export function NewStep({ trackId, projectId }: { trackId: string; projectId: st
         ]}
       />
       <h1>{t("new_step")}</h1>
-      <StepEditor initial={starterDraft(track.level)} rubrics={[]} saving={save.busy} error={save.error} onSave={onSave} />
+      <StepEditor
+        initial={starterDraft(track.level)}
+        rubrics={[]}
+        bank={{
+          pools: pools ?? [],
+          scopeId: track.institutionId,
+          manageHref: poolsHome(track.institutionId),
+          saveToBank: saveQuestionToPool,
+        }}
+        saving={save.busy}
+        error={save.error}
+        onSave={onSave}
+      />
     </section>
   );
 }

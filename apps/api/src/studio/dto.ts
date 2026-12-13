@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsObject, IsUUID, ValidateIf } from 'class-validator';
+import { IsObject, IsOptional, IsUUID, ValidateIf } from 'class-validator';
 
 export class SaveDraftDto {
   @ApiPropertyOptional({
@@ -27,4 +27,41 @@ export class CreateStudioStepDto {
   })
   @IsObject()
   definition!: Record<string, unknown>;
+}
+
+export class PoolsQueryDto {
+  @ApiPropertyOptional({ description: 'Institution whose pools to list; omit for platform pools.' })
+  @IsOptional()
+  @IsUUID()
+  institutionId?: string;
+}
+
+export class CreatePoolDto {
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Owning institution; null for the platform.',
+  })
+  @ValidateIf((d: CreatePoolDto) => d.institutionId != null)
+  @IsUUID()
+  institutionId?: string | null;
+
+  @ApiProperty({ type: Object, description: 'Localized title: { en, ur? }' })
+  @IsObject()
+  title!: Record<string, unknown>;
+}
+
+export class RenamePoolDto {
+  @ApiProperty({ type: Object, description: 'Localized title: { en, ur? }' })
+  @IsObject()
+  title!: Record<string, unknown>;
+}
+
+export class PoolQuestionDto {
+  @ApiProperty({
+    type: Object,
+    description:
+      'BankQuestion: prompt, options, multiSelect, correct, explanation. Must be complete.',
+  })
+  @IsObject()
+  question!: Record<string, unknown>;
 }

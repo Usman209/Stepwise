@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useApp } from "@/components/app-provider";
 import { StepEditor } from "@/components/step-editor/step-editor";
 import type { Draft } from "@/components/step-editor/model";
-import { Crumbs, studioHome } from "@/components/studio";
+import { saveQuestionToPool, type BankContext } from "@/components/step-editor/quiz";
+import { Crumbs, poolsHome, studioHome } from "@/components/studio";
 import { Badge, ErrorBox, Loading, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { pick, type MessageKey } from "@/lib/i18n";
@@ -36,6 +37,19 @@ export function StepShell({ trackId, stepId }: { trackId: string; stepId: string
     setSavedBase(next.latest?.versionId ?? null);
     setData(next);
     return true;
+  };
+  const bank: BankContext = {
+    pools: data.pools,
+    scopeId: data.track.institutionId,
+    manageHref: poolsHome(data.track.institutionId),
+    saveToBank: async (poolId, question) => {
+      if (!(await saveQuestionToPool(poolId, question))) return false;
+      setData({
+        ...data,
+        pools: data.pools.map((p) => (p.id === poolId ? { ...p, questionCount: p.questionCount + 1 } : p)),
+      });
+      return true;
+    },
   };
 
   const published = data.latest?.published ? StepSchema.safeParse(data.latest.definition) : null;
@@ -96,6 +110,7 @@ export function StepShell({ trackId, stepId }: { trackId: string; stepId: string
           initial={data.latest.definition as Draft}
           serverIssues={data.latest.issues}
           rubrics={data.rubrics}
+          bank={bank}
           saving={save.busy}
           error={save.error}
           onSave={onSave}

@@ -80,7 +80,7 @@ export function newHandIn(type: HandInType, taken: string[], keep?: Draft): Draf
   const base = { id, type, prompt: keep?.prompt ?? emptyText, required: keep?.required ?? true };
   switch (type) {
     case "multiple_choice":
-      return { ...base, questions: [newQuestion([])] };
+      return { ...base, questions: [newQuestion([])], shuffleOptions: true, attemptsAllowed: 1 };
     case "short_written":
       return { ...base, minWords: 0, maxWords: 500 };
     case "link":

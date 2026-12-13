@@ -27,6 +27,10 @@ export const scopeOf = (institutionId: string | null) => institutionId ?? PLATFO
 export const studioHome = (institutionId: string | null) =>
   `/studio?scope=${encodeURIComponent(scopeOf(institutionId))}`;
 
+/** Question banks of a scope (7a.3). */
+export const poolsHome = (institutionId: string | null) =>
+  `/studio/pools?scope=${encodeURIComponent(scopeOf(institutionId))}`;
+
 /**
  * Wraps every studio page. Hides the studio from learners and signed-out users. This is
  * convenience only: the API checks edit rights on every request.

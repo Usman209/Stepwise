@@ -68,6 +68,14 @@ export const MESSAGES = {
     en: 'This is too large to save. Shorten some texts or remove items.',
     ur: 'یہ محفوظ کرنے کے لیے بہت بڑا ہے۔ کچھ متن مختصر کریں یا آئٹمز ہٹائیں۔',
   },
+  POOL_NOT_EMPTY: {
+    en: 'Remove the questions from this pool before deleting it.',
+    ur: 'اس پول کو حذف کرنے سے پہلے اس کے سوالات ہٹائیں۔',
+  },
+  POOL_IN_USE: {
+    en: 'A published step draws more questions from this pool than would be left. Add questions first.',
+    ur: 'ایک شائع شدہ قدم اس پول سے اس سے زیادہ سوالات لیتا ہے جتنے باقی رہیں گے۔ پہلے سوالات شامل کریں۔',
+  },
   CONTENT_LOCKED: {
     en: 'Only draft content can be edited. Create a new revision to make changes.',
     ur: 'صرف ڈرافٹ میں ترمیم ہو سکتی ہے۔ تبدیلی کے لیے نیا ورژن بنائیں۔',

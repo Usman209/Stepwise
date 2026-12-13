@@ -1,14 +1,37 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../common/decorators/auth.decorators';
-import { CreateStudioStepDto, SaveDraftDto } from './dto';
+import {
+  CreatePoolDto,
+  CreateStudioStepDto,
+  PoolQuestionDto,
+  PoolsQueryDto,
+  RenamePoolDto,
+  SaveDraftDto,
+} from './dto';
+import { QuestionBankService } from './question-bank.service';
 import { StudioService } from './studio.service';
 
 @ApiTags('studio')
 @ApiBearerAuth()
 @Controller('studio')
 export class StudioController {
-  constructor(private readonly studio: StudioService) {}
+  constructor(
+    private readonly studio: StudioService,
+    private readonly bank: QuestionBankService,
+  ) {}
 
   @Get('steps/:stepId')
   @ApiOperation({
@@ -44,5 +67,73 @@ export class StudioController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.studio.createStep(projectId, dto, user);
+  }
+
+  // ── Question bank (7a.3) ──
+
+  @Get('pools')
+  @ApiOperation({ summary: "Question pools of an institution (or the platform's); editors only" })
+  pools(@Query() q: PoolsQueryDto, @CurrentUser() user: AuthUser) {
+    return this.bank.list(q.institutionId ?? null, user);
+  }
+
+  @Post('pools')
+  @ApiOperation({ summary: 'Create a question pool' })
+  createPool(@Body() dto: CreatePoolDto, @CurrentUser() user: AuthUser) {
+    return this.bank.create({ institutionId: dto.institutionId ?? null, title: dto.title }, user);
+  }
+
+  @Get('pools/:poolId')
+  @ApiOperation({ summary: 'A pool with its questions and answer keys (editors only)' })
+  pool(@Param('poolId', ParseUUIDPipe) poolId: string, @CurrentUser() user: AuthUser) {
+    return this.bank.get(poolId, user);
+  }
+
+  @Patch('pools/:poolId')
+  @ApiOperation({ summary: 'Rename a pool' })
+  renamePool(
+    @Param('poolId', ParseUUIDPipe) poolId: string,
+    @Body() dto: RenamePoolDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bank.rename(poolId, dto.title, user);
+  }
+
+  @Delete('pools/:poolId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete an empty pool (409 POOL_NOT_EMPTY otherwise)' })
+  deletePool(@Param('poolId', ParseUUIDPipe) poolId: string, @CurrentUser() user: AuthUser) {
+    return this.bank.remove(poolId, user);
+  }
+
+  @Post('pools/:poolId/questions')
+  @ApiOperation({ summary: 'Add a complete question (with its answer key) to a pool' })
+  addQuestion(
+    @Param('poolId', ParseUUIDPipe) poolId: string,
+    @Body() dto: PoolQuestionDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bank.addQuestion(poolId, dto.question, user);
+  }
+
+  @Put('pools/:poolId/questions/:questionId')
+  @ApiOperation({ summary: 'Replace a question in a pool' })
+  updateQuestion(
+    @Param('poolId', ParseUUIDPipe) poolId: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @Body() dto: PoolQuestionDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bank.updateQuestion(poolId, questionId, dto.question, user);
+  }
+
+  @Delete('pools/:poolId/questions/:questionId')
+  @ApiOperation({ summary: 'Remove a question from a pool' })
+  removeQuestion(
+    @Param('poolId', ParseUUIDPipe) poolId: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.bank.removeQuestion(poolId, questionId, user);
   }
 }

@@ -53,6 +53,8 @@ model User {
   reviews               Review[]
   stepVersionsPublished StepVersion[]    @relation("StepVersionPublishedBy")
   rubricVersionsCreated RubricVersion[]  @relation("RubricVersionCreatedBy")
+  questionPoolsCreated  QuestionPool[]   @relation("QuestionPoolCreatedBy")
+  poolQuestionsCreated  PoolQuestion[]   @relation("PoolQuestionCreatedBy")
   stepSubmissions       StepSubmission[]
   decisions             Decision[]       @relation("DecisionDecidedBy")
   aiCalls               AiCall[]
@@ -111,6 +113,8 @@ model Institution {
   stepVersions    StepVersion[]
   rubrics         Rubric[]
   rubricVersions  RubricVersion[]
+  questionPools   QuestionPool[]
+  poolQuestions   PoolQuestion[]
   stepSubmissions StepSubmission[]
   attempts        SubmissionAttempt[]
   decisions       Decision[]
@@ -853,6 +857,46 @@ model Rubric {
   @@index([tenantId])
   @@index([trackId])
   @@map("rubrics")
+}
+
+/// A reusable pool of quiz questions owned by one institution (or the platform, tenantId null).
+/// Quiz hand-ins draw N random questions from a pool.
+model QuestionPool {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String?  @db.Uuid
+  /// LocalizedShort
+  title       Json
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Institution?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  createdBy User?          @relation("QuestionPoolCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  questions PoolQuestion[]
+
+  @@index([tenantId])
+  @@map("question_pools")
+}
+
+/// One question in a pool (@stepwise/schema BankQuestion, answer key included). Teacher-only.
+/// Learners see the questions they were served, copied into their submission snapshot (7c.5),
+/// so editing or deleting a question never changes a past submission.
+model PoolQuestion {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String?  @db.Uuid
+  poolId      String   @db.Uuid
+  definition  Json
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Institution? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  pool      QuestionPool @relation(fields: [poolId], references: [id], onDelete: Restrict)
+  createdBy User?        @relation("PoolQuestionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([poolId])
+  @@index([tenantId])
+  @@map("pool_questions")
 }
 
 /// One version of a rubric (@stepwise/schema Rubric). Locked (immutable) once a submission pins it.
